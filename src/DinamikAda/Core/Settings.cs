@@ -1,0 +1,224 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace DinamikAda.Core;
+
+public enum IslandMode { Island, Notch, Drop, Line, Card }
+public enum IslandTheme { Black, Graphite, Light, Glass, Accent, Album }
+public enum MotionStyle { Smooth, Lively, Reduced }
+public enum IdleContent { Empty, Clock, ClockDate, Battery }
+public enum MonitorMode { Primary, Cursor, All }
+public enum ExpandTrigger { Hover, Click }
+public enum HorizontalPlace { Left, Center, Right }
+public enum AppLanguage { Auto, Turkish, English }
+
+public sealed class Settings
+{
+    // Tasarım
+    public IslandMode Mode { get; set; } = IslandMode.Island;
+    public IslandTheme Theme { get; set; } = IslandTheme.Black;
+    public MotionStyle Motion { get; set; } = MotionStyle.Lively;
+    public IdleContent Idle { get; set; } = IdleContent.Clock;
+    public HorizontalPlace Place { get; set; } = HorizontalPlace.Center;
+    public double Scale { get; set; } = 1.0;
+    public double Opacity { get; set; } = 1.0;
+    public double TopGap { get; set; } = 8;
+    public double IdleWidth { get; set; } = 124;
+    public double Roundness { get; set; } = 1.0;
+
+    /// <summary>Çentik modunda sağa ve sola eklenen genişlik (her yan için).</summary>
+    public double NotchExtra { get; set; } = 24;
+    public bool Shadow { get; set; } = true;
+    public bool Border { get; set; } = true;
+
+    // Davranış
+    public ExpandTrigger Trigger { get; set; } = ExpandTrigger.Hover;
+    public int HoverDelayMs { get; set; } = 180;
+    public MonitorMode Monitor { get; set; } = MonitorMode.Primary;
+    public bool HideInFullscreen { get; set; } = true;
+    public bool AutoHideIdle { get; set; }
+    public bool ScrollVolume { get; set; } = true;
+    public AppLanguage Language { get; set; } = AppLanguage.Auto;
+    
+    /// <summary>Kapalıyken çizim işlemciyle yapılır: bu boyutta eşit akıcı, sürücü hatalarından etkilenmez.</summary>
+    public bool HardwareRendering { get; set; }
+
+    // Modüller
+    public bool MediaEnabled { get; set; } = true;
+    public bool TrackChangeHud { get; set; } = true;
+    public bool VisualizerEnabled { get; set; } = true;
+    public bool VolumeHud { get; set; } = true;
+    public bool HideSystemOsd { get; set; } = true;
+    public bool BrightnessHud { get; set; } = true;
+    public bool PowerHud { get; set; } = true;
+    public bool BluetoothHud { get; set; } = true;
+    public bool PrivacyDots { get; set; } = true;
+    public bool Notifications { get; set; }
+    public bool NotificationContent { get; set; } = true;
+    public bool ShelfEnabled { get; set; } = true;
+    public bool ShelfRemoveAfterDrag { get; set; } = true;
+    public bool MirrorEnabled { get; set; } = true;
+    public bool ClipboardEnabled { get; set; } = true;
+    public bool ClipboardHud { get; set; } = true;
+
+    // Yapay zekâ
+    /// <summary>Claude ve ChatGPT gibi uygulamalar MCP ile adaya yazabilsin mi?</summary>
+    public bool AgentEnabled { get; set; }
+    public List<McpConnection> Connections { get; set; } = [];
+
+    // Zamanlayıcı
+    public int PomodoroWork { get; set; } = 25;
+    public int PomodoroBreak { get; set; } = 5;
+    public int PomodoroLongBreak { get; set; } = 15;
+    public bool TimerSound { get; set; } = true;
+
+    // Takvim adresi gizli bir bağlantı olabildiği için diskte şifreli durur.
+    public string CalendarSecret { get; set; } = "";
+
+    public bool FirstRunDone { get; set; }
+
+    [JsonIgnore]
+    public double SideExtra => Mode == IslandMode.Notch ? NotchExtra * 2 : 0;
+
+    [JsonIgnore]
+    public string CalendarSource
+    {
+        get => Secret.Unprotect(CalendarSecret);
+        set => CalendarSecret = Secret.Protect(value.Trim());
+    }
+
+    /// <summary>Elle bozulmuş veya eski bir dosyadan gelen değerleri güvenli aralığa çeker.</summary>
+    public Settings Normalize()
+    {
+        Mode = Valid(Mode, IslandMode.Island);
+        Theme = Valid(Theme, IslandTheme.Black);
+        Motion = Valid(Motion, MotionStyle.Lively);
+        Idle = Valid(Idle, IdleContent.Clock);
+        Place = Valid(Place, HorizontalPlace.Center);
+        Trigger = Valid(Trigger, ExpandTrigger.Hover);
+        Monitor = Valid(Monitor, MonitorMode.Primary);
+        Language = Valid(Language, AppLanguage.Auto);
+        Scale = Clamp(Scale, 0.8, 1.4, 1);
+        Opacity = Clamp(Opacity, 0.5, 1, 1);
+        TopGap = Clamp(TopGap, 0, 40, 8);
+        IdleWidth = Clamp(IdleWidth, 80, 260, 124);
+        Roundness = Clamp(Roundness, 0.4, 1.6, 1);
+        NotchExtra = Clamp(NotchExtra, 0, 100, 24);
+        HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 1000);
+        PomodoroWork = Math.Clamp(PomodoroWork, 1, 180);
+        PomodoroBreak = Math.Clamp(PomodoroBreak, 1, 60);
+        PomodoroLongBreak = Math.Clamp(PomodoroLongBreak, 1, 90);
+        CalendarSecret ??= "";
+        Connections = [.. (Connections ?? []).Where(c => c is not null && c.Address is not null).Take(McpConnection.Limit)];
+        return this;
+    }
+
+    private static T Valid<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value : fallback;
+
+    private static double Clamp(double v, double min, double max, double fallback) =>
+        double.IsFinite(v) ? Math.Clamp(v, min, max) : fallback;
+}
+
+/// <summary>Kullanıcının eklediği bir MCP sunucusu. Adres anahtar içerebildiği için o da şifreli durur.</summary>
+public sealed class McpConnection
+{
+    public const int Limit = 8;
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "";
+    public string AddressSecret { get; set; } = "";
+    public string TokenSecret { get; set; } = "";
+
+    /// <summary>Sonucu düzenli okunan ve değişince adada gösterilen araç. Boşsa izleme yoktur.</summary>
+    public string WatchTool { get; set; } = "";
+
+    [JsonIgnore]
+    public Uri? Address => McpClient.ParseAddress(Secret.Unprotect(AddressSecret));
+
+    [JsonIgnore]
+    public string Token => Secret.Unprotect(TokenSecret);
+}
+
+public static class Secret
+{
+    public static string Protect(string plain)
+    {
+        if (string.IsNullOrEmpty(plain)) return "";
+        return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), null, DataProtectionScope.CurrentUser));
+    }
+
+    public static string Unprotect(string cipher)
+    {
+        if (string.IsNullOrEmpty(cipher)) return "";
+        try
+        {
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(cipher), null, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            return ""; // Başka bir kullanıcıdan veya bilgisayardan taşınmış dosya.
+        }
+    }
+}
+
+/// <summary>Ayarları okur, yarım yazılmaya karşı güvenli şekilde kaydeder.</summary>
+public sealed class SettingsStore(string path)
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
+    public Settings Current { get; private set; } = new();
+
+    public event Action? Changed;
+
+    public void Load()
+    {
+        try
+        {
+            if (File.Exists(path))
+                Current = (JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Json) ?? new Settings()).Normalize();
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Log.Error("Ayar dosyası okunamadı, varsayılanlar kullanılıyor", e);
+            try { File.Copy(path, path + ".bozuk", true); } catch { /* yedek alınamazsa da devam */ }
+            Current = new Settings();
+        }
+    }
+
+    public void Update(Action<Settings> change)
+    {
+        change(Current);
+        Current.Normalize();
+        Save();
+        Changed?.Invoke();
+    }
+
+    public void Reset()
+    {
+        Current = new Settings { FirstRunDone = true };
+        Save();
+        Changed?.Invoke();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(Current, Json));
+            File.Move(temp, path, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Ayarlar kaydedilemedi", e);
+        }
+    }
+}

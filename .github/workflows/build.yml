@@ -1,0 +1,50 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/DinamikAda.Tests/DinamikAda.Tests.csproj -c Release
+
+  # Yalnızca v1.2.3 gibi bir etiket gönderilince çalışır ve sürümü yayınlar.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          ./build.ps1 -Arch x64 -SkipTests
+          Compress-Archive dist/* "artifacts/DinamikAda-$version-x64.zip"
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" installer\DinamikAda.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./build.ps1 -Arch arm64 -SkipTests -Output dist-arm64
+          Compress-Archive dist-arm64/* "artifacts/DinamikAda-$version-arm64.zip"
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem artifacts).FullName --generate-notes

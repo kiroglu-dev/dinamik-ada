@@ -1,0 +1,484 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using DinamikAda.Core;
+using DinamikAda.Services;
+using DinamikAda.UI;
+using MediaState = DinamikAda.Services.MediaState;
+
+namespace DinamikAda;
+
+/// <summary>
+/// Geliştirici araçları. Gerçek ayarlara dokunmaz, örnek verilerle çalışır.
+/// --shots KLASÖR: bütün tasarımların ve sekmelerin resmini çizer (README görselleri de böyle üretilir).
+/// --bench SANİYE RAPOR [software] [motion]: ses dalgası (motion ile açılıp kapanma) sırasında yükü ölçer.
+/// --load SANİYE RAPOR: gerçek servislerle çalışır, özellikleri sırayla açıp her birinin yükünü ölçer.
+/// --stress SANİYE RAPOR: adayı hızla rastgele durumlara sokar, hata ve kaynak sızıntısı arar.
+/// </summary>
+internal static class DevTools
+{
+    private const double ShotScale = 2;
+
+    public static bool TryRun(App app, string[] args)
+    {
+        if (args.Length < 2 || args[0] is not ("--shots" or "--stress" or "--bench" or "--load")) return false;
+        AppPaths.Root = Path.Combine(Path.GetTempPath(), "DinamikAda-dev-" + Environment.ProcessId);
+        if (args[0] == "--shots")
+        {
+            var code = 0;
+            try
+            {
+                Directory.CreateDirectory(AppPaths.Root);
+                Shots(args[1]);
+            }
+            catch (Exception e)
+            {
+                File.WriteAllText(Path.Combine(args[1], "hata.txt"), e.ToString());
+                code = 1;
+            }
+
+            Cleanup();
+            app.Shutdown(code);
+        }
+        else if (args[0] == "--bench")
+        {
+            Bench(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2], args.Contains("software"), args.Contains("motion"));
+        }
+        else if (args[0] == "--load")
+        {
+            Load(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2]);
+        }
+        else
+        {
+            Stress(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2]);
+        }
+
+        return true;
+    }
+
+    private static void Cleanup() => Safe.Run("Geçici klasör", () => Directory.Delete(AppPaths.Root, true));
+
+    // Örnek veriler
+
+    private static IslandController Demo(Action<Settings>? change = null)
+    {
+        var store = new SettingsStore(Path.Combine(AppPaths.Root, Guid.NewGuid().ToString("N"), "settings.json"));
+        change?.Invoke(store.Current);
+        Loc.Apply(store.Current.Language);
+        return new IslandController(store);
+    }
+
+    private static MediaState Song(bool playing = true)
+    {
+        var cover = Cover();
+        return new MediaState("Gece Vapuru", "Örnek Sanatçı", "Spotify.exe", playing)
+        {
+            CanNext = true, CanPrevious = true, CanSeek = true, Shuffle = true, Repeat = false,
+            Position = TimeSpan.FromSeconds(83), Duration = TimeSpan.FromSeconds(214), At = DateTime.UtcNow,
+            Cover = cover, Dominant = Images.Dominant(cover),
+        };
+    }
+
+    private static BitmapSource Cover()
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0xFF, 0x7A, 0x59), Color.FromRgb(0x6A, 0x2C, 0x91), 60), null, new Rect(0, 0, 256, 256));
+            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0xA3)), null, new Point(128, 120), 58, 58);
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xC0, 0x2B, 0x12, 0x4C)), null, new Rect(0, 150, 256, 106));
+        }
+
+        return Bitmap(visual, 256, 256, 1);
+    }
+
+    private static RenderTargetBitmap Bitmap(Visual visual, double w, double h, double scale)
+    {
+        var bitmap = new RenderTargetBitmap((int)(w * scale), (int)(h * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static readonly double[] WaveShape = [0.45, 0.9, 0.65, 1, 0.55, 0.35];
+
+    // Ekran görüntüleri
+
+    private static void Shots(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        foreach (var mode in Enum.GetValues<IslandMode>())
+        {
+            Save(folder, $"mode-{mode}".ToLowerInvariant(),
+                Shot(s => s.Mode = mode, (_, _) => { }),
+                Shot(s => s.Mode = mode, (c, _) => { c.Media.Inject(Song()); c.Timer.StartCountdown(TimeSpan.FromMinutes(12)); }),
+                Shot(s => s.Mode = mode, (c, _) => c.Show(Volume())),
+                Shot(s => s.Mode = mode, (c, w) => { c.Media.Inject(Song()); w.Open(IslandTab.Home); }));
+        }
+
+        foreach (var theme in Enum.GetValues<IslandTheme>())
+            Save(folder, $"theme-{theme}".ToLowerInvariant(),
+                Shot(s => s.Theme = theme, (c, _) => c.Media.Inject(Song())),
+                Shot(s => s.Theme = theme, (c, w) => { c.Media.Inject(Song()); w.Open(IslandTab.Home); }));
+
+        Save(folder, "huds",
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Power, "p", Loc.T("Şarj oluyor", "Charging")) { Glyph = "\uE945", Trailing = Loc.Percent(0.84), Tint = IslandController.Green })),
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Device, "b", "Kulaklık") { Subtitle = Loc.T("Bağlandı", "Connected"), Glyph = "\uE702", Level = 0.7, Trailing = Loc.Percent(0.7), Tint = IslandController.Blue })),
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Notification, "n", "Ayşe") { Subtitle = "Toplantıyı yarım saat ileri alabilir miyiz? Yoldayım, biraz gecikeceğim ama sunum hazır.", Trailing = "Mesajlar", Glyph = "\uE8BD" })),
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Track, "t", "Gece Vapuru") { Subtitle = "Örnek Sanatçı", Image = Cover() })),
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Alarm, "a", Loc.T("Süre doldu", "Time's up")) { Subtitle = Loc.T("Zamanlayıcı bitti", "Timer finished"), Glyph = "\uE823", Tint = IslandController.Orange })));
+
+        Save(folder, "tab-home", Shot(null, (c, w) => { c.Media.Inject(Song()); w.Open(IslandTab.Home); }));
+        Save(folder, "tab-clock", Shot(null, (_, w) => w.Open(IslandTab.Home)));
+        Save(folder, "tab-shelf", Shot(null, (_, w) => w.Open(IslandTab.Shelf)), Shot(null, (c, w) =>
+        {
+            var files = new[] { "Sunum.pptx", "Bütçe 2027.xlsx", "Fotoğraf.png", "Notlar.txt" }.Select(n => Path.Combine(AppPaths.Root, n)).ToArray();
+            foreach (var file in files) File.WriteAllText(file, "örnek");
+            c.Shelf.Add(files);
+            w.Open(IslandTab.Shelf);
+        }));
+        Save(folder, "tab-timer", Shot(null, (_, w) => w.Open(IslandTab.Timer)),
+            Shot(null, (c, w) => { c.Timer.StartPomodoro(); w.Open(IslandTab.Timer); }));
+        Save(folder, "tab-calendar", Shot(null, (c, w) =>
+        {
+            var today = DateTime.Today;
+            c.Calendar.Inject([
+                new CalendarEvent("Ekip toplantısı", today.AddHours(10), today.AddHours(11), false, "Çevrim içi"),
+                new CalendarEvent("Öğle yemeği", today.AddHours(12.5), today.AddHours(13.5), false, ""),
+                new CalendarEvent("Diş hekimi", today.AddDays(3).AddHours(16), today.AddDays(3).AddHours(17), false, ""),
+            ]);
+            w.Open(IslandTab.Calendar);
+        }));
+        Save(folder, "tab-system", Shot(null, (c, w) => { c.Power.Apply(true, true, 84); w.Open(IslandTab.System); }));
+
+        Save(folder, "tab-clipboard", Shot(null, (_, w) => w.Open(IslandTab.Clipboard)), Shot(null, (c, w) =>
+        {
+            FillClipboard(c);
+            w.Open(IslandTab.Clipboard);
+        }));
+        Save(folder, "tab-agent",
+            Shot(s => s.AgentEnabled = true, (c, w) => w.Open(IslandTab.Agent)),
+            Shot(s => s.AgentEnabled = true, (c, w) => { c.SetTask("Claude", DemoTask()); w.Open(IslandTab.Agent); }),
+            Shot(s => s.AgentEnabled = true, (c, w) => { DemoConnection(c); w.Open(IslandTab.Agent); }),
+            Shot(s => s.AgentEnabled = true, (c, w) => { DemoConnection(c); c.SetTask("Claude", DemoTask()); w.Open(IslandTab.Agent); }));
+        Save(folder, "agent",
+            Shot(null, (c, _) => c.SetTask("Claude", DemoTask())),
+            Shot(s => s.Mode = IslandMode.Notch, (c, _) => c.SetTask("Claude", DemoTask())),
+            Shot(null, (c, _) => { c.Media.Inject(Song()); c.SetTask("Claude", DemoTask()); }),
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Notification, "a", "Testler bitti") { Subtitle = "52 testin hepsi geçti.", Trailing = "Claude", Glyph = "\uE73E", Tint = IslandController.Green })),
+            Shot(null, (c, _) => c.Show(new Hud(HudKind.Clip, "clip", Loc.T("Kopyalandı", "Copied")) { Subtitle = "https://example.com/rapor", Glyph = IslandController.ClipGlyph(ClipKind.Link) })));
+        Save(folder, "notch-width", Shot(s => (s.Mode, s.NotchExtra) = (IslandMode.Notch, 0), (_, _) => { }),
+            Shot(s => s.Mode = IslandMode.Notch, (_, _) => { }), Shot(s => (s.Mode, s.NotchExtra) = (IslandMode.Notch, 100), (c, _) => c.Media.Inject(Song())),
+            Shot(s => (s.Mode, s.NotchExtra, s.Roundness) = (IslandMode.Notch, 100, 1.6), (c, _) => c.Show(new Hud(HudKind.Notification, "n", "En geniş bildirim") { Subtitle = "Pencereye sığmalı", Trailing = "Deneme", Glyph = "\uE8BD" })));
+
+        for (var i = 0; i < 6; i++) SettingsShot(folder, i);
+    }
+
+    private static AgentTask DemoTask() => new("Claude", "Testler çalışıyor", "34 / 52 test", 0.65, DateTime.UtcNow);
+
+    private static void FillClipboard(IslandController c)
+    {
+        var at = DateTime.Today.AddHours(14);
+        var image = ClipboardService.ImageEntry(ClipboardService.Encode(Cover()))!;
+        var pinned = ClipHistory.FromText("Merhaba, teklif ektedir. İyi çalışmalar.")!;
+        pinned.Pinned = true;
+        foreach (var entry in new[] { pinned, image, ClipHistory.FromText("#FF7A59")!, new ClipEntry(ClipKind.Files, @"C:\Belgeler\Sunum.pptx"), ClipHistory.FromText("https://example.com/rapor")!, ClipHistory.FromText("dotnet test -c Release")! })
+            c.Clipboard.Inject(entry, at = at.AddMinutes(3));
+    }
+
+    private static void DemoConnection(IslandController c) => c.Connections.Inject(new ConnectionState(new McpConnection { Name = "Panelim", WatchTool = "panel_overview" })
+    {
+        Tools = [new("panel_overview", "Genel bakış", "", true, false), new("list_tasks", "Görevler", "", true, false), new("list_orders", "Siparişler", "", true, false)],
+        Tool = "panel_overview",
+        Lines = McpText.Lines("""{"onayBekleyen":3,"açıkGörev":12,"sayfalar":[{"ad":"Müşteriler","kayit":48},{"ad":"Projeler","kayit":17},{"ad":"Siparişler","kayit":203}]}"""),
+    });
+
+    private static Hud Volume() => new(HudKind.Level, "volume", "Ses") { Glyph = "\uE994", Level = 0.6, Trailing = Loc.Percent(0.6) };
+
+    private static RenderTargetBitmap Shot(Action<Settings>? settings, Action<IslandController, IslandWindow> setup)
+    {
+        var controller = Demo(settings);
+        controller.Power.Apply(true, false, 84);
+        controller.Audio.Inject(0.6);
+        controller.Brightness.Inject(0.75);
+        var window = controller.StartPreview();
+        setup(controller, window);
+        controller.Refresh();
+        controller.EmitWave(WaveShape);
+        Settle(window.Root);
+        window.FinishTransitions();
+        Settle(window.Root);
+
+        var bounds = window.ShapeBounds;
+        var height = Math.Max(70, bounds.Bottom + 26);
+        const double width = 620;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x4F, 0x74, 0xE8), Color.FromRgb(0xB5, 0x62, 0xCF), 25), null, new Rect(0, 0, width, height));
+            var x = (width - window.Root.Width) / 2;
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, width, height)));
+            dc.DrawImage(Bitmap(window.Root, window.Root.Width, window.Root.Height, ShotScale), new Rect(x, 0, window.Root.Width, window.Root.Height));
+            dc.Pop();
+        }
+
+        var shot = Bitmap(visual, width, height, ShotScale);
+        controller.Dispose();
+        return shot;
+    }
+
+    private static void SettingsShot(string folder, int section)
+    {
+        var controller = Demo();
+        var window = new SettingsWindow(controller, section) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Height = 900 };
+        window.Show();
+        var content = (FrameworkElement)window.Content;
+        Settle(null);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var box = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+            dc.DrawRectangle(window.Background, null, box);
+            dc.DrawImage(Bitmap(content, box.Width, box.Height, 1.5), box);
+        }
+
+        Write(folder, $"settings-{section}", Bitmap(visual, content.ActualWidth, content.ActualHeight, 1.5));
+        window.Close();
+        controller.Dispose();
+    }
+
+    /// <summary>Yerleşimi ve bekleyen arayüz işlerini tamamlar.</summary>
+    private static void Settle(FrameworkElement? root)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            if (root is not null)
+            {
+                root.Measure(new Size(root.Width, root.Height));
+                root.Arrange(new Rect(0, 0, root.Width, root.Height));
+                root.UpdateLayout();
+            }
+
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMilliseconds(40) };
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+    }
+
+    private static void Save(string folder, string name, params BitmapSource[] shots)
+    {
+        var width = shots.Max(s => s.Width);
+        var visual = new DrawingVisual();
+        double y = 0;
+        using (var dc = visual.RenderOpen())
+        {
+            foreach (var shot in shots)
+            {
+                dc.DrawImage(shot, new Rect(0, y, shot.Width, shot.Height));
+                y += shot.Height + 6;
+            }
+        }
+
+        Write(folder, name, Bitmap(visual, width, y - 6, ShotScale));
+    }
+
+    private static void Write(string folder, string name, BitmapSource image)
+    {
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        encoder.Save(file);
+    }
+
+    // Başarım
+
+    private static void Bench(App app, int seconds, string report, bool software, bool motion)
+    {
+        var controller = Demo(s => s.HardwareRendering = !software);
+        // Kullanıcının tam ekran izlediği ekranın üstüne çıkma.
+        var busy = Native.FullscreenMonitor();
+        var monitors = Native.Monitors();
+        var window = controller.StartPreview(monitors.FirstOrDefault(m => m.Handle != busy) ?? monitors[0]);
+        controller.Media.Inject(Song());
+        window.Show();
+        controller.Refresh();
+
+        var random = new Random(1);
+        var process = Process.GetCurrentProcess();
+        var clock = Stopwatch.StartNew();
+        TimeSpan? start = null;
+        var (frames, slow, last) = (0, 0, TimeSpan.Zero);
+        var toggled = TimeSpan.Zero;
+        if (motion)
+        {
+            CompositionTarget.Rendering += (_, e) =>
+            {
+                var at = ((RenderingEventArgs)e).RenderingTime;
+                if (at == last) return;
+                frames++;
+                if ((at - last).TotalMilliseconds > 25) slow++;
+                last = at;
+            };
+        }
+
+        var timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+        timer.Tick += (_, _) =>
+        {
+            if (motion && clock.Elapsed - toggled > TimeSpan.FromMilliseconds(700))
+            {
+                toggled = clock.Elapsed;
+                if (window.IsBusy) window.Collapse();
+                else window.Open(IslandTab.Home);
+            }
+
+            controller.EmitWave([.. Enumerable.Range(0, 6).Select(_ => random.NextDouble())]);
+            if (start is null && clock.Elapsed.TotalSeconds > 2) start = Environment.CpuUsage.TotalTime;
+            if (clock.Elapsed.TotalSeconds < seconds + 2) return;
+            timer.Stop();
+            process.Refresh();
+            var cpu = (Environment.CpuUsage.TotalTime - start!.Value).TotalSeconds / seconds * 100;
+            File.WriteAllText(report, string.Create(CultureInfo.InvariantCulture, $"cpu {cpu:0.0}% (tek çekirdek), bellek {process.PrivateMemorySize64 / 1048576} MB, kare/sn {frames / clock.Elapsed.TotalSeconds:0}, 25 ms üstü kare {slow}"));
+            controller.Dispose();
+            Cleanup();
+            app.Shutdown();
+        };
+        timer.Start();
+    }
+
+    private static void Load(App app, int seconds, string report)
+    {
+        var controller = Demo();
+        controller.Start();
+        var changes = 0;
+        controller.Media.Changed += () => changes++;
+        var stages = new (string Name, Action<Settings> Change)[]
+        {
+            ("ısınma", s => (s.VisualizerEnabled, s.MediaEnabled, s.BluetoothHud, s.PrivacyDots) = (false, false, false, false)),
+            ("hepsi kapalı", _ => { }),
+            ("+ gizlilik noktası", s => s.PrivacyDots = true),
+            ("+ bluetooth", s => s.BluetoothHud = true),
+            ("+ müzik", s => s.MediaEnabled = true),
+            ("+ ses dalgası", s => s.VisualizerEnabled = true),
+            ("hepsi açık, tekrar", _ => { }),
+        };
+        var lines = new List<string>();
+        var index = -1;
+        var cpu = TimeSpan.Zero;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) =>
+        {
+            if (index >= 0)
+            {
+                var used = (Environment.CpuUsage.TotalTime - cpu).TotalSeconds / seconds * 100;
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"{stages[index].Name}: cpu {used:0.0}%, müzik olayı {changes}, çalıyor {controller.Media.State?.Playing}, ekranda {controller.Windows.Any(w => w.IsOnScreen)}, fare üstünde {controller.Windows.Any(w => w.IsBusy)}"));
+            }
+
+            if (++index == stages.Length)
+            {
+                timer.Stop();
+                File.WriteAllLines(report, lines);
+                controller.Dispose();
+                Cleanup();
+                app.Shutdown();
+                return;
+            }
+
+            controller.Store.Update(stages[index].Change);
+            (cpu, changes) = (Environment.CpuUsage.TotalTime, 0);
+            timer.Interval = TimeSpan.FromSeconds(seconds);
+        };
+        timer.Start();
+    }
+
+    // Dayanıklılık
+
+    private static void Stress(App app, int seconds, string report)
+    {
+        var controller = Demo(s => { s.TimerSound = false; s.MirrorEnabled = false; s.HideInFullscreen = false; });
+        var store = controller.Store;
+        var random = new Random(42);
+        var process = Process.GetCurrentProcess();
+        var clock = Stopwatch.StartNew();
+        var steps = 0;
+        string? baseline = null;
+        controller.Start();
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        timer.Tick += (_, _) =>
+        {
+            steps++;
+            // Isınma bittikten sonraki değerler karşılaştırma noktasıdır.
+            if (baseline is null && clock.Elapsed.TotalSeconds > seconds * 0.4) baseline = Measure();
+            if (clock.Elapsed.TotalSeconds > seconds)
+            {
+                timer.Stop();
+                File.WriteAllText(report, $"adım: {steps}\nhata: {Log.ErrorCount}\nönce: {baseline}\nsonra: {Measure()}\n"
+                    + (File.Exists(AppPaths.LogFile) ? File.ReadAllText(AppPaths.LogFile) : ""));
+                controller.Dispose();
+                Cleanup();
+                app.Shutdown();
+                return;
+            }
+
+            Step();
+        };
+        timer.Start();
+        return;
+
+        string Measure()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            process.Refresh();
+            return string.Create(CultureInfo.InvariantCulture, $"yönetilen {GC.GetTotalMemory(true) / 1048576.0:0.0} MB, özel {process.PrivateMemorySize64 / 1048576} MB, tutamaç {process.HandleCount}, iş parçacığı {process.Threads.Count}");
+        }
+
+        void Step()
+        {
+            if (controller.Windows.Count == 0) return;
+            var window = controller.Windows[random.Next(controller.Windows.Count)];
+            switch (random.Next(17))
+            {
+                case 0: controller.Show(Volume() with { Level = random.NextDouble() }); break;
+                case 1: controller.Show(new Hud((HudKind)random.Next(7), "k" + random.Next(4), "Deneme") { Subtitle = "Uzun bir açıklama metni", Duration = TimeSpan.FromMilliseconds(300) }); break;
+                case 2 or 3: window.Open((IslandTab)random.Next(8)); break;
+                case 4 or 5: window.Collapse(); break;
+                case 6: controller.Media.Inject(Song(random.Next(2) == 0)); break;
+                case 7: controller.Media.Inject(null); break;
+                case 8: controller.Timer.StartCountdown(TimeSpan.FromMilliseconds(random.Next(50, 900))); break;
+                case 9: controller.Timer.StartPomodoro(); break;
+                case 10: controller.Timer.TogglePause(); break;
+                case 11: controller.Timer.Stop(); break;
+                case 12:
+                    store.Update(s =>
+                    {
+                        s.Mode = (IslandMode)random.Next(5);
+                        s.Theme = (IslandTheme)random.Next(6);
+                        s.Motion = (MotionStyle)random.Next(3);
+                        s.Place = (HorizontalPlace)random.Next(3);
+                        s.AutoHideIdle = random.Next(4) == 0;
+                        s.NotchExtra = random.Next(101);
+                        s.AgentEnabled = random.Next(2) == 0;
+                        s.ClipboardEnabled = random.Next(8) != 0;
+                    });
+                    break;
+                case 14: controller.SetTask("Claude", random.Next(3) == 0 ? null : DemoTask() with { Progress = random.Next(2) == 0 ? null : random.NextDouble() }); break;
+                case 15: FillClipboard(controller); break;
+                case 16: controller.Clipboard.Clear(); break;
+                case 13 when random.Next(6) == 0:
+                    store.Update(s =>
+                    {
+                        s.Monitor = (MonitorMode)random.Next(3);
+                        s.Scale = 0.8 + random.NextDouble() * 0.6;
+                    });
+                    break;
+            }
+        }
+    }
+}

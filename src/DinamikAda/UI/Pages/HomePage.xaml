@@ -1,0 +1,87 @@
+<UserControl x:Class="DinamikAda.UI.Pages.HomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:DinamikAda.Core"
+             xmlns:ui="clr-namespace:DinamikAda.UI">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/DinamikAda;component/UI/PageStyles.xaml" />
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Müzik -->
+        <Grid x:Name="MediaPanel">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <ContentControl x:Name="CoverHost" Width="104" Height="104" VerticalAlignment="Top" Cursor="Hand" Focusable="False"
+                            ToolTip="{c:Tr 'Uygulamayı aç', 'Open app'}" />
+            <Grid Grid.Column="1" Margin="16,0,0,0" Height="104" VerticalAlignment="Top">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="SongTitle" Style="{DynamicResource TxtBold}" FontSize="15" />
+                        <TextBlock x:Name="SongArtist" Style="{DynamicResource TxtDim}" FontSize="13" Margin="0,1,0,0" />
+                    </StackPanel>
+                    <ui:VisualizerBars x:Name="Bars" Grid.Column="1" Width="30" Height="24" Margin="12,0,0,0"
+                                       Fill="{DynamicResource MediaTint}" />
+                </Grid>
+                <StackPanel Grid.Row="1" Margin="0,6,0,0">
+                    <ui:LevelBar x:Name="Progress" Fill="{DynamicResource MediaTint}" Track="{DynamicResource SurfaceHover}" Height="14" />
+                    <DockPanel LastChildFill="False">
+                        <TextBlock x:Name="Elapsed" Style="{DynamicResource TxtDim}" FontSize="10.5" />
+                        <TextBlock x:Name="Left" Style="{DynamicResource TxtDim}" FontSize="10.5" DockPanel.Dock="Right" />
+                    </DockPanel>
+                </StackPanel>
+                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                    <Button x:Name="Shuffle" Style="{DynamicResource IconButton}" Content="&#xE8B1;" FontSize="12" ToolTip="{c:Tr 'Karıştır', 'Shuffle'}" />
+                    <Button x:Name="Previous" Style="{DynamicResource IconButton}" Content="&#xF8AC;" FontSize="16" Margin="6,0" ToolTip="{c:Tr 'Önceki', 'Previous'}" />
+                    <Button x:Name="Play" Style="{DynamicResource IconButton}" Width="36" Height="36" FontSize="20" ToolTip="{c:Tr 'Oynat veya duraklat', 'Play or pause'}" />
+                    <Button x:Name="Next" Style="{DynamicResource IconButton}" Content="&#xF8AD;" FontSize="16" Margin="6,0" ToolTip="{c:Tr 'Sonraki', 'Next'}" />
+                    <Button x:Name="Repeat" Style="{DynamicResource IconButton}" Content="&#xE8EE;" FontSize="12" ToolTip="{c:Tr 'Tekrarla', 'Repeat'}" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Müzik yokken saat -->
+        <Grid x:Name="ClockPanel">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Clock" Style="{DynamicResource Txt}" FontSize="46" FontWeight="Light" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,4,0,0">
+                <TextBlock x:Name="Date" Style="{DynamicResource TxtBold}" FontSize="14" />
+                <TextBlock x:Name="Upcoming" Style="{DynamicResource TxtDim}" Margin="0,2,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Ses, mikrofon, parlaklık -->
+        <Grid Grid.Row="1" Margin="-6,0,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="BrightnessColumn" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="Mute" Style="{DynamicResource IconButton}" ToolTip="{c:Tr 'Sesi kapat veya aç', 'Mute or unmute'}" />
+            <ui:LevelBar x:Name="Volume" Grid.Column="1" Fill="{DynamicResource Fg}" Track="{DynamicResource SurfaceHover}" Margin="4,0,8,0" />
+            <TextBlock x:Name="BrightnessIcon" Grid.Column="2" Style="{DynamicResource Icon}" Text="&#xE706;" Margin="8,0" />
+            <ui:LevelBar x:Name="BrightnessBar" Grid.Column="3" Fill="{DynamicResource Fg}" Track="{DynamicResource SurfaceHover}" Margin="0,0,8,0" />
+            <Button x:Name="Microphone" Grid.Column="4" Style="{DynamicResource IconButton}" ToolTip="{c:Tr 'Mikrofonu kapat veya aç', 'Mute or unmute microphone'}" />
+        </Grid>
+    </Grid>
+</UserControl>

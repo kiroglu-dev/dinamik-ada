@@ -1,0 +1,66 @@
+# Dinamik Ada (Dynamic Island for Windows 11)
+
+A dynamic island for Windows 11. It sits at the top of your screen, shows music, volume, charging, notifications and timers, and grows when you hover over it.
+
+[Türkçe](README.md)
+
+![Island](docs/mode-island.png)
+
+## Design modes
+
+Five shapes: **Island** (floating capsule), **Notch** (MacBook style), **Drop** (wide curves), **Line** (hair-thin when idle) and **Card** (gently rounded). Six color themes, plus size, width, corners, opacity, position and animation settings.
+
+![Notch](docs/mode-notch.png)
+
+## Features
+
+- **Music:** cover art, playback controls, seeking, shuffle, repeat and live audio waves. Works with Spotify, browsers and other apps that use Windows media sessions.
+- **Indicators:** volume, brightness, charging, low battery, Bluetooth devices and their battery, microphone.
+- **File shelf:** drag files or text onto the island, then drop them somewhere else. Includes copy and share.
+- **Clipboard:** recently copied text, links, colors, images and files. Click to copy again, pin what you use often.
+- **Claude and ChatGPT:** they can show task progress and messages in the island (MCP).
+- **Your own MCP server:** see information from your dashboard and get told when it changes.
+- **Timer:** countdown, stopwatch and pomodoro.
+- **Calendar:** month view and events from an iCal (.ics) link.
+- **Mirror, system monitor, camera and microphone indicator, optional notifications.**
+- A second activity moves into its own bubble.
+- Multiple displays. Turkish and English.
+
+![Clipboard](docs/clipboard.png)
+
+## AI connection
+
+![AI](docs/ai.png)
+
+**Settings > AI** has a **Connect** button for Claude desktop, Claude Code and ChatGPT desktop (shared with Codex). It adds the island to that app's MCP list and keeps a backup of the settings file. Restart the app, then ask for something like "run the tests and show progress in the island".
+
+Tools: `set_task`, `show_message`, `send_text`, `start_timer`, `stop_timer`, `media_control`, `get_status`. For any other MCP client, use the command `DinamikAda.exe --mcp` (stdio). ChatGPT in the browser can't reach this PC, so it isn't supported.
+
+You can also add your own MCP server (Streamable HTTP). The key can be part of the address or entered separately. Servers that require an OAuth sign-in aren't supported yet. The island only runs read-only tools that need no input. Results you choose to **Watch** are checked every five minutes.
+
+## Install
+
+Download the installer or zip from [Releases](../../releases). You don't need to install .NET. The app isn't code-signed, so Windows may show a SmartScreen warning the first time.
+
+## Privacy
+
+No accounts, telemetry or ads. The app only goes online to read the calendar and MCP servers you add. The clipboard list stays in memory and is gone when the app closes; only text you pin is saved, encrypted. Content marked private by password managers is never read. AI access is off until you connect an app, opens no network port, and never exposes your clipboard, files, calendar or notifications. Speaker output is analyzed only while music plays and is never recorded. The camera runs only while the mirror tab is open. The calendar link, MCP addresses and keys are encrypted on disk.
+
+## Known limits
+
+- No Live Activities from other apps, AirDrop or phone calls. Windows has no equivalent system to connect to.
+- Brightness works only on displays Windows can control, usually laptop screens.
+- Windows keeps showing its own notification banners unless you turn on Do Not Disturb.
+- Hiding the Windows volume flyout relies on an undocumented window name. If a Windows update breaks it, you will simply see both.
+
+## Build
+
+Requires Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```powershell
+.\build.ps1
+```
+
+## License
+
+[MIT](LICENSE). Uses [NAudio](https://github.com/naudio/NAudio) (MIT). Not affiliated with Apple.

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DinamikAda/DinamikAda.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DinamikAda.Tests/DinamikAda.Tests.csproj" />
+  </Folder>
+</Solution>

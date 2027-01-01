@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <!-- Sayfaların ortak küçük stilleri. Renkler pencereden DynamicResource ile gelir. -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="#F0202024" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="9,5" />
+    </Style>
+</ResourceDictionary>

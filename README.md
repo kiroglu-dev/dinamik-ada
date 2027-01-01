@@ -1,0 +1,124 @@
+# Dinamik Ada
+
+Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzeyi, şarj, bildirim ve zamanlayıcı gibi şeyleri gösterir, üzerine gelince büyür.
+
+[English](README.en.md)
+
+![Ada görünümü](docs/mode-island.png)
+
+## Tasarım modları
+
+| Ada | Çentik | Damla |
+|---|---|---|
+| ![Ada](docs/mode-island.png) | ![Çentik](docs/mode-notch.png) | ![Damla](docs/mode-drop.png) |
+
+İki mod daha var: **Çizgi** boştayken incecik bir şerittir, gerektiğinde büyür. **Kart** Windows 11 tarzı az yuvarlak köşelidir.
+
+Çentik modunda sağa ve sola ne kadar genişleyeceği ayrıca seçilir. Altı renk teması (siyah, grafit, açık, saydam, Windows rengi, albüm kapağı), boyut, genişlik, köşe, opaklık, konum ve animasyon ayarlanabilir.
+
+![Ayarlar](docs/settings.png)
+
+## Özellikler
+
+- **Müzik:** kapak, ileri, geri, sarma, karıştırma, tekrar ve canlı ses dalgası. Spotify, tarayıcılar ve Windows medya oturumu kullanan diğer uygulamalarla çalışır.
+- **Göstergeler:** ses, parlaklık, şarj, düşük pil, Bluetooth aygıtı ve pili, mikrofon.
+- **Dosya rafı:** dosyayı veya metni adaya sürükle, sonra başka bir pencereye taşı. Kopyala ve paylaş düğmeleri vardır.
+- **Kopyalananlar:** son kopyaladığın metin, bağlantı, renk, resim ve dosyalar. Tıklayınca yeniden kopyalanır, sık kullandığını sabitleyebilirsin.
+- **Claude ve ChatGPT:** yaptıkları işin ilerlemesini ve mesajlarını adada gösterebilirler (MCP).
+- **Kendi MCP sunucun:** panelindeki bilgileri adada gör, değişince haber al.
+- **Zamanlayıcı:** geri sayım, kronometre ve pomodoro.
+- **Takvim:** aylık görünüm ve iCal (.ics) bağlantısından etkinlikler.
+- **Ayna:** kameradan hızlı görünüm.
+- **Sistem:** işlemci, bellek, pil ve ağ.
+- **Gizlilik noktası:** kamera veya mikrofon kullanılırken uyarır, kullanan uygulamanın adını gösterir.
+- **Bildirimler:** isteğe bağlı, varsayılan olarak kapalıdır.
+- Müzik ve zamanlayıcı aynı anda sürerken ikincisi yanda ayrı bir baloncukta durur.
+- Birden çok ekran, Türkçe ve İngilizce.
+
+![Kopyalananlar](docs/clipboard.png)
+
+## Yapay zekâ bağlantısı
+
+![Yapay zekâ](docs/ai.png)
+
+**Ayarlar > Yapay zekâ** ekranında üç **Bağla** düğmesi vardır: Claude masaüstü, Claude Code, ChatGPT masaüstü (Codex ile ortak). Düğme, adayı o uygulamanın MCP listesine ekler ve ayar dosyasının yedeğini alır. Sonra uygulamayı kapatıp aç ve örneğin "testleri çalıştır, ilerlemeyi adada göster" de.
+
+| Araç | İşlev |
+|---|---|
+| `set_task` | Süren işi yüzdesiyle gösterir |
+| `show_message` | Kısa mesaj gösterir |
+| `send_text` | Kopyalananlar listesine metin ekler, panoyu değiştirmez |
+| `start_timer`, `stop_timer` | Zamanlayıcı |
+| `media_control` | Oynat, duraklat, ileri, geri |
+| `get_status` | Saat, çalan şarkı, zamanlayıcı, pil |
+
+Başka bir MCP istemcisi kullanıyorsan komut `DinamikAda.exe --mcp` şeklindedir (stdio). Tarayıcıdaki ChatGPT bu bilgisayara ulaşamadığı için desteklenmez.
+
+Aynı ekrandan kendi MCP sunucunu da ekleyebilirsin (Streamable HTTP). Anahtar adresin içinde olabilir veya ayrı yazılabilir. OAuth ile giriş isteyen sunucular henüz desteklenmez. Ada yalnızca okuyan ve girdi istemeyen araçları çalıştırır. **İzle** dediğin sonuca beş dakikada bir bakar.
+
+## Kurulum
+
+[Releases](../../releases) sayfasından kurulum dosyasını veya zip'i indir. Ayrıca .NET kurman gerekmez.
+
+Uygulama imzalı olmadığı için Windows ilk açılışta SmartScreen uyarısı gösterebilir.
+
+## Kullanım
+
+| İşlem | Sonuç |
+|---|---|
+| Üzerine gel veya tıkla | Ada açılır |
+| Fare tekerleği | Ses düzeyi |
+| Dosya sürükle | Dosya rafı açılır |
+| Sağ tık | Ayarlar |
+
+## Gizlilik
+
+- Hesap, telemetri ve reklam yoktur. İnternete yalnızca eklediğin takvimi ve MCP sunucularını okumak için çıkar.
+- Kopyalananlar listesi bellekte durur ve uygulama kapanınca silinir. Yalnızca sabitlediğin metinler, şifreli olarak diske yazılır. Parola yöneticilerinin gizli işaretlediği içerik hiç okunmaz. Özellik kapatılabilir.
+- Yapay zekâ erişimi sen bağlayana kadar kapalıdır. Ağ kapısı açılmaz, yalnızca aynı Windows kullanıcısı bağlanabilir. Bağlı uygulama kopyaladıklarını, dosyalarını, takvimini ve bildirimlerini göremez.
+- Ses dalgası hoparlör çıkışını yalnızca müzik çalarken dinler. Ses kaydedilmez.
+- Kamera yalnızca ayna sekmesi açıkken çalışır. Görüntü kaydedilmez.
+- Takvim bağlantısı, MCP adresleri ve anahtarları diskte Windows hesabına bağlı olarak şifrelenir.
+- Ayarlar ve günlük `%APPDATA%\DinamikAda` klasöründedir.
+
+## Bilinen sınırlar
+
+- iPhone'daki Canlı Etkinlikler (yemek siparişi, maç skoru) yoktur, çünkü Windows'ta uygulamaların bunu paylaştığı bir sistem bulunmaz.
+- AirDrop ve telefon aramaları yoktur. Dosya göndermek için raftaki **Paylaş** düğmesi Windows paylaşım penceresini açar.
+- Parlaklık yalnızca Windows'un denetleyebildiği ekranlarda, genellikle dizüstü ekranında çalışır.
+- Bluetooth pil düzeyi yalnızca aygıt bunu Windows'a bildiriyorsa görünür.
+- Windows kendi bildirim penceresini göstermeye devam eder. İstemezsen Rahatsız Etmeyin'i aç.
+- Windows'un ses göstergesini gizleme, belgelenmemiş bir pencere adına dayanır. Bir Windows güncellemesi bunu bozarsa yalnızca iki gösterge birden görünür.
+
+## Geliştirme
+
+Windows 11 ve [.NET 10 SDK](https://dotnet.microsoft.com/download) gerekir.
+
+```powershell
+.\build.ps1
+```
+
+Testleri çalıştırır ve `dist` klasörüne çalışmaya hazır sürümü koyar.
+
+| Klasör | İçerik |
+|---|---|
+| `src/DinamikAda/Core` | Ayarlar, yay fiziği, bilgi kuyruğu, zamanlayıcı, takvim okuyucu, MCP, pano geçmişi, biçim hesabı |
+| `src/DinamikAda/Services` | Windows ile konuşan parçalar |
+| `src/DinamikAda/UI` | Ada penceresi, sekmeler, ayarlar |
+| `tests` | Birim testleri |
+
+Geliştirici komutları gerçek ayarlara dokunmaz:
+
+| Komut | İşlev |
+|---|---|
+| `DinamikAda.exe --shots KLASÖR` | Bütün tasarım ve sekmeleri resim olarak çizer |
+| `DinamikAda.exe --stress 40 rapor.txt` | Adayı rastgele zorlar, hata ve sızıntı arar |
+| `DinamikAda.exe --load 5 rapor.txt` | Özelliklerin işlemci yükünü ayrı ayrı ölçer |
+
+Yeni sürüm yayınlamak için `v1.0.0` gibi bir etiket gönder. GitHub Actions paketleri ve kurulum dosyasını hazırlar.
+
+## Lisans
+
+[MIT](LICENSE). Ses için [NAudio](https://github.com/naudio/NAudio) (MIT) kullanılır.
+
+Bu proje Apple ile bağlantılı değildir.
