@@ -143,7 +143,7 @@ public sealed class ShelfService
     }
 }
 
-/// <summary>Takvim bağlantısını (.ics) düzenli aralıklarla okur.</summary>
+/// <summary>Takvim bağlantısını (.ics) düzenli aralıklarla okur, MCP sunucularından gelen etkinliklerle birleştirir.</summary>
 public sealed class CalendarService : IDisposable
 {
     private const long MaxBytes = 20 * 1024 * 1024;
@@ -151,10 +151,13 @@ public sealed class CalendarService : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private string _source = "";
     private DateTime _nextFetch;
+    private IReadOnlyList<CalendarEvent> _own = [];
+    private IReadOnlyList<CalendarEvent>? _linked;
+    private string? _ownError, _linkedError;
 
     public IReadOnlyList<CalendarEvent> Events { get; private set; } = [];
-    public bool HasSource => _source.Length > 0;
-    public string? Error { get; private set; }
+    public bool HasSource => _source.Length > 0 || _linked is not null;
+    public string? Error => _ownError ?? _linkedError;
 
     public event Action? Changed;
 
@@ -163,10 +166,17 @@ public sealed class CalendarService : IDisposable
         if (_source == source) return;
         _source = source;
         _nextFetch = default;
-        Events = [];
-        Error = null;
-        Changed?.Invoke();
+        (_own, _ownError) = ([], null);
+        Merge();
         Poll();
+    }
+
+    /// <summary>MCP sunucularındaki takvimler. Hiçbirinde takvim yoksa null verilir.</summary>
+    public void Link(IReadOnlyList<CalendarEvent>? events, string? error)
+    {
+        if (events is null && _linked is null) return;
+        (_linked, _linkedError) = (events, events is null ? null : error);
+        Merge();
     }
 
     public void Poll()
@@ -230,10 +240,17 @@ public sealed class CalendarService : IDisposable
     {
         if (source != _source) return;
         // Bağlantı koptuğunda son bilinen etkinlikler ekranda kalsın.
-        if (events is not null) Events = events;
-        Error = error;
-        Changed?.Invoke();
+        if (events is not null) _own = events;
+        _ownError = error;
+        Merge();
     });
+
+    /// <summary>Aynı takvim iki yoldan da bağlıysa etkinlik bir kez görünür.</summary>
+    private void Merge()
+    {
+        Events = [.. _own.Concat(_linked ?? []).DistinctBy(e => (e.Title, e.Start, e.AllDay)).OrderBy(e => e.Start)];
+        Changed?.Invoke();
+    }
 }
 
 public sealed record ToastInfo(uint Id, string App, string AppId, string Title, string Body, ImageSource? Icon);

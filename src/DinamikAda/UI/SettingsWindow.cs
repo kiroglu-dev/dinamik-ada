@@ -287,16 +287,16 @@ public sealed class SettingsWindow : Window
     private void BuildAgents()
     {
         Header(Loc.T("Claude ve ChatGPT", "Claude and ChatGPT"));
-        Note(Loc.T("Bağladığın uygulama adada mesaj ve iş ilerlemesi gösterebilir, listene metin gönderebilir, zamanlayıcıyı ve müziği yönetebilir. Çalan şarkıyı, zamanlayıcıyı ve pili görür; kopyaladıklarını, dosyalarını, takvimini ve bildirimlerini göremez.",
-            "A connected app can show messages and task progress, send text to your list, and control the timer and music. It can see the current track, timer and battery, but not your clipboard, files, calendar or notifications."));
+        Note(Loc.T("Bağladığın uygulama adada mesaj ve iş ilerlemesi gösterebilir, düğmeli soru sorabilir, listene metin gönderebilir, zamanlayıcıyı ve müziği yönetebilir. Çalan şarkıyı, zamanlayıcıyı ve pili görür; kopyaladıklarını, dosyalarını, takvimini ve bildirimlerini göremez.",
+            "A connected app can show messages and task progress, ask questions with buttons, send text to your list, and control the timer and music. It can see the current track, timer and battery, but not your clipboard, files, calendar or notifications."));
         AgentRow(AgentApp.ClaudeDesktop, "Claude", Loc.T("Masaüstü uygulaması. Bağladıktan sonra Claude'u kapatıp aç.", "Desktop app. Restart Claude after connecting."));
         AgentRow(AgentApp.ClaudeCode, "Claude Code", Loc.T("Yeni açılan oturumlarda görünür.", "Appears in new sessions."));
         AgentRow(AgentApp.ChatGpt, "ChatGPT", Loc.T("Masaüstü uygulaması ve Codex. Bağladıktan sonra kapatıp aç. Tarayıcıdaki ChatGPT bu bilgisayara ulaşamaz.", "Desktop app and Codex. Restart it after connecting. ChatGPT in the browser can't reach this PC."));
         Toggle(Loc.T("Adayı kullanmalarına izin ver", "Let them use the island"), Loc.T("Kapatırsan bağlı uygulamalar adaya hiçbir şey yazamaz.", "When off, connected apps can't write anything to the island."), S.AgentEnabled, (s, v) => s.AgentEnabled = v);
 
         Header(Loc.T("MCP sunucuların", "Your MCP servers"));
-        Note(Loc.T("Kendi panelin gibi bir MCP sunucusunu ekle, bilgileri adada görünsün. Ada yalnızca okuyan araçları çalıştırır. Adres ve anahtar bu bilgisayarda şifreli saklanır.",
-            "Add an MCP server, such as your own dashboard, to see its information in the island. The island only runs read-only tools. The address and key are stored encrypted on this PC."));
+        Note(Loc.T("Kendi panelin gibi bir MCP sunucusunu ekle, bilgileri adada görünsün. Takvimi varsa etkinlikleri Takvim sekmesine kendiliğinden gelir. Ada yalnızca okuyan araçları çalıştırır. Adres ve anahtar bu bilgisayarda şifreli saklanır.",
+            "Add an MCP server, such as your own dashboard, to see its information in the island. If it has a calendar, its events appear in the Calendar tab automatically. The island only runs read-only tools. The address and key are stored encrypted on this PC."));
         foreach (var connection in S.Connections)
         {
             var state = _c.Connections.States.FirstOrDefault(s => s.Config.Id == connection.Id);
@@ -307,6 +307,13 @@ public sealed class SettingsWindow : Window
                 Set(s => s.Connections.RemoveAll(c => c.Id == connection.Id));
                 Build();
             }));
+            if (state?.HasCalendar != true && connection.SyncCalendar) continue;
+            Toggle(Loc.T($"{connection.Name} takvimini eşle", $"Sync the {connection.Name} calendar"),
+                Loc.T("Etkinlikler Takvim sekmesinde görünür, 15 dakikada bir yenilenir. Ada takvimi değiştirmez.", "Events appear in the Calendar tab and refresh every 15 minutes. The island never changes the calendar."),
+                connection.SyncCalendar, (s, v) =>
+                {
+                    if (s.Connections.FirstOrDefault(c => c.Id == connection.Id) is { } saved) saved.SyncCalendar = v;
+                });
         }
 
         if (S.Connections.Count < McpConnection.Limit) ConnectionForm();
@@ -462,7 +469,7 @@ public sealed class SettingsWindow : Window
     /// <summary>Yalnızca hata durumu değişince yenilenir; yoksa kullanıcının yazdığı alanlar silinirdi.</summary>
     private void OnConnections()
     {
-        var errors = string.Join("|", _c.Connections.States.Select(s => s.Config.Id + s.Error));
+        var errors = string.Join("|", _c.Connections.States.Select(s => s.Config.Id + s.Error + s.HasCalendar));
         if (errors == _errors) return;
         _errors = errors;
         if (_section == AgentSection && !IsKeyboardFocusWithin) Build();

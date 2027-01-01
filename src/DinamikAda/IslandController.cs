@@ -7,6 +7,8 @@ using Microsoft.Win32;
 
 namespace DinamikAda;
 
+public enum AskResult { Answered, TimedOut }
+
 /// <summary>Servisleri, kısa bilgileri ve ekranlardaki ada pencerelerini bir arada yönetir.</summary>
 public sealed class IslandController : IDisposable
 {
@@ -26,11 +28,13 @@ public sealed class IslandController : IDisposable
     private bool _started;
     private (MonitorMode, AppLanguage, double) _layoutKey;
     private readonly List<AgentTask> _tasks = [];
+    private readonly List<AgentQuestion> _questions = [];
+    private const int MaxQuestions = 3;
 
     public IslandController(SettingsStore store)
     {
         Store = store;
-        Bridge = new AgentBridge((client, tool, input) => AgentTools.Run(this, client, tool, input));
+        Bridge = new AgentBridge((client, tool, input, stop) => AgentTools.RunAsync(this, client, tool, input, stop));
         Timer = new TimerEngine(() => DateTime.UtcNow) { PomodoroLength = PomodoroLength };
         _foregroundProc = (_, _, _, _, _, _, _) => Ui.Post(OnForegroundChanged);
 
@@ -58,6 +62,7 @@ public sealed class IslandController : IDisposable
         Timer.Finished += OnTimerFinished;
         Clipboard.Copied += OnCopied;
         Connections.WatchChanged += OnWatchChanged;
+        Connections.CalendarChanged += () => Calendar.Link(Connections.CalendarEvents, Connections.CalendarError);
         Store.Changed += OnSettingsChanged;
     }
 
@@ -148,6 +153,37 @@ public sealed class IslandController : IDisposable
         if (task is not null) _tasks.Add(task);
         Ticked?.Invoke();
         Refresh();
+    }
+
+    /// <summary>Ekranda duran soru. Birden çok soru varsa sırayla gösterilir.</summary>
+    public AgentQuestion? Question => _questions.FirstOrDefault();
+
+    /// <summary>Soruyu gösterip yanıtı bekler. Soran taraf giderse soru da kalkar.</summary>
+    public async Task<AskResult> AskAsync(AgentQuestion question, CancellationToken stop)
+    {
+        if (_questions.Count >= MaxQuestions) throw new ToolException("Other questions are already waiting. Ask in the chat instead.");
+        if (_windows.Count > 0 && !_windows.Any(w => w.IsOnScreen)) throw new ToolException("The island is hidden because a full-screen app is open. Ask in the chat instead.");
+        _questions.Add(question);
+        foreach (var window in _windows.ToArray()) window.MakeRoomForQuestion();
+        Refresh();
+        try
+        {
+            var left = question.Deadline - DateTime.UtcNow;
+            await question.Answer.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, stop);
+            return AskResult.Answered;
+        }
+        catch (TimeoutException)
+        {
+            return AskResult.TimedOut;
+        }
+        finally
+        {
+            _questions.Remove(question);
+            // Soru dururken gelen bildirim okunmadan kaybolmasın.
+            Hud.Hold(DateTime.UtcNow, 3);
+            ScheduleHud();
+            Refresh();
+        }
     }
 
     public void OpenTab(IslandTab tab) => (_windows.FirstOrDefault(w => w.IsOnScreen) ?? _windows.FirstOrDefault())?.Open(tab);
@@ -324,6 +360,7 @@ public sealed class IslandController : IDisposable
 
     private void OnHudTimer()
     {
+        if (Question is not null) HoldHud();
         var changed = Hud.Tick(DateTime.UtcNow);
         ScheduleHud();
         if (changed) Refresh();
@@ -359,13 +396,14 @@ public sealed class IslandController : IDisposable
 
     private void OnTrackChanged(MediaState m)
     {
-        if (!Settings.TrackChangeHud) return;
+        if (!Settings.TrackChangeHud || Question is not null) return;
         Show(new Hud(HudKind.Track, "track", m.Title) { Subtitle = m.Artist, Image = m.Cover, Glyph = "\uE8D6" });
     }
 
     private void OnLevel(bool enabled, Action show)
     {
-        if (!enabled) return;
+        // Soru varken düğmeler yerinden oynamasın; o sırada Windows'un kendi göstergesi görünür.
+        if (!enabled || Question is not null) return;
         show();
         // Ada tam ekranda gizliyken Windows göstergesi kalsın, kullanıcı ikisinden de mahrum olmasın.
         if (_windows.Any(w => w.IsOnScreen)) SystemOsd.LevelShown();
@@ -430,7 +468,7 @@ public sealed class IslandController : IDisposable
 
     private void OnCopied(ClipEntry entry)
     {
-        if (!Settings.ClipboardHud) return;
+        if (!Settings.ClipboardHud || Question is not null) return;
         Show(new Hud(HudKind.Clip, "clip", Loc.T("Kopyalandı", "Copied"))
         {
             Subtitle = entry.Preview,

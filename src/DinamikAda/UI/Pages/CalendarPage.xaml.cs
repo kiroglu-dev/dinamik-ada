@@ -36,6 +36,7 @@ public partial class CalendarPage : UserControl, IIslandPage
     public void Enter()
     {
         _c.Calendar.Changed += Build;
+        _c.Connections.RefreshCalendars();
         Today();
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
@@ -13,7 +14,7 @@ namespace DinamikAda.Services;
 /// Claude ve ChatGPT "DinamikAda.exe --mcp" komutunu başlatır; bu küçük köprü araç çağrılarını açık olan adaya iletir.
 /// Ağ kapısı açılmaz: boruya yalnızca aynı Windows kullanıcısı bağlanabilir.
 /// </summary>
-public sealed class AgentBridge(Func<string, string, JsonObject, string> run) : IDisposable
+public sealed class AgentBridge(Func<string, string, JsonObject, CancellationToken, Task<string>> run) : IDisposable
 {
     private const int MaxClients = 8;
     private CancellationTokenSource? _stop;
@@ -76,13 +77,26 @@ public sealed class AgentBridge(Func<string, string, JsonObject, string> run) : 
                 using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
                 if (await reader.ReadLineAsync(limit.Token) is not { } line || JsonNode.Parse(line) is not JsonObject envelope) return;
                 var client = AgentTask.ClientName(McpServer.Text(envelope["client"]) ?? "");
-                var server = new McpServer((tool, input) => run(client, tool, input));
+                var server = new McpServer((tool, input, cancel) => run(client, tool, input, cancel));
                 var message = envelope["message"]?.ToJsonString() ?? "";
-                // Araçlar arayüze dokunur, bu yüzden arayüz iş parçacığında çalışır.
-                var reply = await Application.Current.Dispatcher.InvokeAsync(() => server.Handle(message));
-                if (reply is null) return;
-                await pipe.WriteAsync(Encoding.UTF8.GetBytes(reply + "\n"), limit.Token);
-                await pipe.FlushAsync(limit.Token);
+                // Kullanıcı yanıtı dakikalar sürebilir; süre sınırı yerine karşı tarafın hâlâ orada olduğuna bakılır.
+                using var gone = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                var watch = WatchAsync(reader, gone);
+                try
+                {
+                    // Araçlar arayüze dokunur, bu yüzden arayüz iş parçacığında çalışır.
+                    var reply = await await Application.Current.Dispatcher.InvokeAsync(() => server.HandleAsync(message, gone.Token));
+                    if (reply is null) return;
+                    using var write = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    write.CancelAfter(TimeSpan.FromSeconds(15));
+                    await pipe.WriteAsync(Encoding.UTF8.GetBytes(reply + "\n"), write.Token);
+                    await pipe.FlushAsync(write.Token);
+                }
+                finally
+                {
+                    await gone.CancelAsync();
+                    await watch;
+                }
             }
             catch (Exception e) when (e is IOException or JsonException)
             {
@@ -91,13 +105,29 @@ public sealed class AgentBridge(Func<string, string, JsonObject, string> run) : 
         }
     }
 
+    /// <summary>Köprü tek istek gönderir; sonrasında okunan her şey bağlantının bittiği anlamına gelir.</summary>
+    private static async Task WatchAsync(StreamReader reader, CancellationTokenSource gone)
+    {
+        try { await reader.ReadLineAsync(gone.Token); }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { /* Bağlantı bitti. */ }
+        await gone.CancelAsync();
+    }
+
     /// <summary>"--mcp" kipi: standart girdiyi okur, standart çıktıya yazar. Pencere açmaz.</summary>
     public static void RunStdio(Stream input, Stream output)
     {
         using var reader = new StreamReader(input, new UTF8Encoding(false));
         using var writer = new StreamWriter(output, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-        var local = new McpServer((_, _) => throw new ToolException("Not available"));
+        var local = new McpServer((_, _, _) => throw new ToolException("Not available"));
         var client = "";
+        var gate = new Lock();
+        var waiting = new ConcurrentDictionary<string, CancellationTokenSource>();
+        void Write(string? reply)
+        {
+            if (reply is null) return;
+            lock (gate) writer.WriteLine(reply);
+        }
+
         while (reader.ReadLine() is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
@@ -108,24 +138,46 @@ public sealed class AgentBridge(Func<string, string, JsonObject, string> run) : 
             var parameters = message?["params"] as JsonObject;
             var info = parameters?["clientInfo"] ?? (parameters?["_meta"] as JsonObject)?[Mcp.ClientKey];
             client = McpServer.Text((info as JsonObject)?["name"]) ?? client;
-            var reply = message?["id"] is not null && McpServer.Text(message["method"]) == "tools/call"
-                ? Forward(client, message)
-                : local.Handle(line);
-            if (reply is not null) writer.WriteLine(reply);
+            var method = McpServer.Text(message?["method"]);
+            if (method == "notifications/cancelled" && parameters?["requestId"] is { } cancelled)
+            {
+                if (waiting.TryRemove(cancelled.ToJsonString(), out var source)) source.Cancel();
+                continue;
+            }
+
+            if (message?["id"] is not { } id || method != "tools/call")
+            {
+                Write(local.HandleAsync(line).GetAwaiter().GetResult());
+                continue;
+            }
+
+            var (asker, request, key, stop) = (client, message, id.ToJsonString(), new CancellationTokenSource());
+            var work = Task.Run(async () =>
+            {
+                try { Write(await ForwardAsync(asker, request, stop.Token)); }
+                catch (OperationCanceledException) { /* Vazgeçilen isteğe yanıt verilmez. */ }
+                finally { waiting.TryRemove(key, out _); }
+            });
+            // Soru yanıt beklerken diğer iletiler işlenmeye devam eder; öteki araçlar sırayla çalışır.
+            if (McpServer.Text(parameters?["name"]) != "ask_user") work.GetAwaiter().GetResult();
+            else if (!work.IsCompleted) waiting[key] = stop;
         }
+
+        // İstemci kapandı: adada bekleyen sorusu varsa o da kalksın.
+        foreach (var source in waiting.Values) source.Cancel();
     }
 
-    private static string Forward(string client, JsonObject message)
+    private static async Task<string> ForwardAsync(string client, JsonObject message, CancellationToken stop)
     {
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
-            pipe.Connect(2000);
+            await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(2000, stop);
             var envelope = new JsonObject { ["client"] = client, ["message"] = message.DeepClone() };
-            pipe.Write(Encoding.UTF8.GetBytes(envelope.ToJsonString() + "\n"));
-            pipe.Flush();
-            using var reader = new StreamReader(pipe, Encoding.UTF8);
-            if (reader.ReadLine() is { } reply) return reply;
+            await pipe.WriteAsync(Encoding.UTF8.GetBytes(envelope.ToJsonString() + "\n"), stop);
+            await pipe.FlushAsync(stop);
+            using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
+            if (await reader.ReadLineAsync(stop) is { } reply) return reply;
         }
         catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException)
         {
@@ -322,6 +374,16 @@ public sealed class ConnectionState(McpConnection config)
     public string Tool { get; internal set; } = "";
     public IReadOnlyList<string> Lines { get; internal set; } = [];
 
+    /// <summary>Sunucuda takvim veren bir araç bulundu mu?</summary>
+    public bool HasCalendar => CalendarTool is not null;
+
+    /// <summary>Takvim okunana kadar null.</summary>
+    public IReadOnlyList<CalendarEvent>? CalendarEvents { get; internal set; }
+
+    internal McpTool? CalendarTool;
+    internal string? CalendarError;
+    internal DateTime NextCalendar, CalendarAt;
+    internal bool CalendarBusy;
     internal McpClient? Client;
     internal IReadOnlyList<string>? Baseline;
     internal string BaselineTool = "";
@@ -333,7 +395,8 @@ public sealed class ConnectionState(McpConnection config)
 /// <summary>Kullanıcının eklediği MCP sunucularını okur, seçilen sonucu izler.</summary>
 public sealed class ConnectionService : IDisposable
 {
-    private static readonly TimeSpan WatchEvery = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan WatchEvery = TimeSpan.FromMinutes(5), CalendarEvery = TimeSpan.FromMinutes(15);
+    private const int MaxCalendarPages = 5;
     private readonly List<ConnectionState> _states = [];
 
     public IReadOnlyList<ConnectionState> States => _states;
@@ -342,6 +405,13 @@ public sealed class ConnectionService : IDisposable
 
     /// <summary>İzlenen sonuç değişti: bağlantı ve değişen satır.</summary>
     public event Action<ConnectionState, string>? WatchChanged;
+
+    public event Action? CalendarChanged;
+
+    /// <summary>Bütün sunuculardaki etkinlikler; hiçbirinde takvim yoksa null.</summary>
+    public IReadOnlyList<CalendarEvent>? CalendarEvents => _states.Any(s => s.CalendarEvents is not null) ? [.. _states.SelectMany(s => s.CalendarEvents ?? [])] : null;
+
+    public string? CalendarError => _states.Where(s => s.CalendarEvents is not null).Select(s => s.CalendarError).FirstOrDefault(e => e is not null);
 
     public void Configure(IReadOnlyList<McpConnection> connections)
     {
@@ -356,6 +426,7 @@ public sealed class ConnectionService : IDisposable
             if (_states.FirstOrDefault(s => s.Config.Id == connection.Id) is { } known)
             {
                 known.Config = connection;
+                if (!connection.SyncCalendar) (known.CalendarEvents, known.CalendarError, known.NextCalendar) = (null, null, default);
                 continue;
             }
 
@@ -365,6 +436,7 @@ public sealed class ConnectionService : IDisposable
         }
 
         if (changed) Changed?.Invoke();
+        CalendarChanged?.Invoke();
     }
 
     public void Poll()
@@ -372,10 +444,24 @@ public sealed class ConnectionService : IDisposable
         var now = DateTime.UtcNow;
         foreach (var state in _states)
         {
+            if (state.Config.SyncCalendar && !state.CalendarBusy && now >= state.NextCalendar)
+            {
+                state.NextCalendar = now + CalendarEvery;
+                Safe.Forget("MCP takvimi", () => LoadCalendarAsync(state));
+            }
+
             if (state.Config.WatchTool.Length == 0 || state.Busy || now < state.NextWatch) continue;
             state.NextWatch = now + WatchEvery;
             Safe.Forget("MCP izleme", () => LoadAsync(state, state.Config.WatchTool, false));
         }
+    }
+
+    /// <summary>Takvim sekmesi açılınca son okuma bir dakikadan eskiyse sıradaki yoklamada yenilenir.</summary>
+    public void RefreshCalendars()
+    {
+        var old = DateTime.UtcNow.AddMinutes(-1);
+        foreach (var state in _states)
+            if (state.CalendarEvents is not null && state.CalendarAt < old) state.NextCalendar = default;
     }
 
     /// <summary>Aracı çalıştırıp sonucunu gösterir. Araç verilmezse uygun olan seçilir.</summary>
@@ -401,6 +487,59 @@ public sealed class ConnectionService : IDisposable
 
     private static List<McpTool> Usable(IEnumerable<McpTool> tools) => [.. tools.Where(t => t is { ReadOnly: true, NeedsInput: false })];
 
+    private async Task ReadToolsAsync(ConnectionState state, McpClient client)
+    {
+        if (state.Tools.Count > 0 || state.CalendarTool is not null) return;
+        var all = await client.ListToolsAsync();
+        state.Tools = Usable(all);
+        var calendars = all.Where(t => t is { ReadOnly: true, Calendar: not null }).ToList();
+        // Türü açıkça seçilebilen araç, yalnızca adından tanınana yeğlenir.
+        state.CalendarTool = calendars.FirstOrDefault(t => t.NeedsInput) ?? calendars.FirstOrDefault();
+    }
+
+    private async Task LoadCalendarAsync(ConnectionState state)
+    {
+        if (state.Client is not { } client) return;
+        state.CalendarBusy = true;
+        var known = state.HasCalendar;
+        try
+        {
+            await ReadToolsAsync(state, client);
+            if (state.CalendarTool is not { } tool) return;
+            var today = DateTime.Today;
+            var events = new List<CalendarEvent>();
+            var input = tool.Calendar;
+            for (var page = 0; page < MaxCalendarPages && input is not null; page++)
+            {
+                var text = await client.CallAsync(tool.Name, input);
+                var (found, rows) = await Task.Run(() => McpCalendar.Read(text, today.AddDays(-45), today.AddDays(120)));
+                if (found is null)
+                {
+                    if (page == 0) return; // Adı takvime benziyor ama sonucu değil.
+                    break;
+                }
+
+                events.AddRange(found);
+                input = McpCalendar.NextPage(input, rows);
+            }
+
+            if (!state.Config.SyncCalendar) return; // Okurken kapatıldı.
+            (state.CalendarEvents, state.CalendarError, state.CalendarAt) = (events, null, DateTime.UtcNow);
+        }
+        catch (McpException e)
+        {
+            // Son bilinen etkinlikler ekranda kalır.
+            state.CalendarError = Loc.T("Takvim yenilenemedi. ", "Couldn't refresh the calendar. ") + e.Message;
+            state.NextCalendar = DateTime.UtcNow.AddMinutes(2);
+        }
+        finally
+        {
+            state.CalendarBusy = false;
+            CalendarChanged?.Invoke();
+            if (known != state.HasCalendar) Changed?.Invoke();
+        }
+    }
+
     private async Task LoadAsync(ConnectionState state, string tool, bool visible)
     {
         if (state.Client is not { } client) return;
@@ -409,7 +548,7 @@ public sealed class ConnectionService : IDisposable
         if (visible) Changed?.Invoke();
         try
         {
-            if (state.Tools.Count == 0) state.Tools = Usable(await client.ListToolsAsync());
+            await ReadToolsAsync(state, client);
             if (tool.Length == 0) tool = Default(state);
             if (state.Tools.All(t => t.Name != tool)) // Araç kaldırılmış veya artık salt okunur değil.
             {

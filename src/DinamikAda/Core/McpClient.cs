@@ -7,7 +7,8 @@ using System.Text.Json.Nodes;
 
 namespace DinamikAda.Core;
 
-public sealed record McpTool(string Name, string Title, string Description, bool ReadOnly, bool NeedsInput);
+/// <param name="Calendar">Araç takvim okuyabiliyorsa onu çağıracak girdiler.</param>
+public sealed record McpTool(string Name, string Title, string Description, bool ReadOnly, bool NeedsInput, JsonObject? Calendar = null);
 
 /// <summary>Kullanıcıya gösterilebilir bağlantı hatası. Adres veya anahtar içermez.</summary>
 public sealed class McpException(string message) : Exception(message);
@@ -76,10 +77,10 @@ public sealed class McpClient : IDisposable
         return tools;
     }
 
-    /// <summary>Girdi istemeyen bir aracı çalıştırır, sonucun metnini döner.</summary>
-    public async Task<string> CallAsync(string tool)
+    /// <summary>Aracı çalıştırır, sonucun metnini döner.</summary>
+    public async Task<string> CallAsync(string tool, JsonObject? input = null)
     {
-        var result = await RequestAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = new JsonObject() });
+        var result = await RequestAsync("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = input?.DeepClone() ?? new JsonObject() });
         var text = string.Join("\n", (result["content"] as JsonArray ?? [])
             .Where(c => Text(c?["type"]) == "text").Select(c => Text(c!["text"]) ?? ""));
         if (text.Length == 0 && result["structuredContent"] is { } data) text = data.ToJsonString();
@@ -261,7 +262,7 @@ public sealed class McpClient : IDisposable
         var title = Text(tool["title"]) ?? Text(notes?["title"]) ?? McpText.Humanize(name);
         var readOnly = notes?["readOnlyHint"] is JsonValue hint && hint.TryGetValue(out bool value) ? value : LooksReadOnly(name);
         var needs = tool["inputSchema"]?["required"] is JsonArray { Count: > 0 };
-        return new McpTool(name, title, Text(tool["description"]) ?? "", readOnly, needs);
+        return new McpTool(name, title, Text(tool["description"]) ?? "", readOnly, needs, McpCalendar.Arguments(name, tool["inputSchema"] as JsonObject));
     }
 
     /// <summary>Sunucu belirtmemişse yalnızca adı açıkça okuma olan araçlar güvenli sayılır.</summary>

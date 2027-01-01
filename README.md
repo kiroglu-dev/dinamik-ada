@@ -24,10 +24,10 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 - **Göstergeler:** ses, parlaklık, şarj, düşük pil, Bluetooth aygıtı ve pili, mikrofon.
 - **Dosya rafı:** dosyayı veya metni adaya sürükle, sonra başka bir pencereye taşı. Kopyala ve paylaş düğmeleri vardır.
 - **Kopyalananlar:** son kopyaladığın metin, bağlantı, renk, resim ve dosyalar. Tıklayınca yeniden kopyalanır, sık kullandığını sabitleyebilirsin.
-- **Claude ve ChatGPT:** yaptıkları işin ilerlemesini ve mesajlarını adada gösterebilirler (MCP).
-- **Kendi MCP sunucun:** panelindeki bilgileri adada gör, değişince haber al.
+- **Claude ve ChatGPT:** yaptıkları işin ilerlemesini ve mesajlarını adada gösterebilir, sana düğmeli soru sorabilirler (MCP).
+- **Kendi MCP sunucun:** panelindeki bilgileri adada gör, değişince haber al. Takvimi varsa kendiliğinden eşlenir.
 - **Zamanlayıcı:** geri sayım, kronometre ve pomodoro.
-- **Takvim:** aylık görünüm ve iCal (.ics) bağlantısından etkinlikler.
+- **Takvim:** aylık görünüm, iCal (.ics) bağlantısından ve MCP sunucundan etkinlikler.
 - **Ayna:** kameradan hızlı görünüm.
 - **Sistem:** işlemci, bellek, pil ve ağ.
 - **Gizlilik noktası:** kamera veya mikrofon kullanılırken uyarır, kullanan uygulamanın adını gösterir.
@@ -46,15 +46,22 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 | Araç | İşlev |
 |---|---|
 | `set_task` | Süren işi yüzdesiyle gösterir |
+| `ask_user` | Soruyu Evet ve Hayır veya en çok üç özel düğmeyle sorar, yanıtı bekler |
 | `show_message` | Kısa mesaj gösterir |
 | `send_text` | Kopyalananlar listesine metin ekler, panoyu değiştirmez |
 | `start_timer`, `stop_timer` | Zamanlayıcı |
 | `media_control` | Oynat, duraklat, ileri, geri |
 | `get_status` | Saat, çalan şarkı, zamanlayıcı, pil |
 
+![Adada soru](docs/question.png)
+
+Soruya yalnızca düğmeye tıklayarak yanıt verilir. Süre dolarsa veya soruyu kapatırsan yapay zekâya "onay verilmedi" denir. Bu sorular Claude veya ChatGPT'nin kendi izin pencerelerinin yerine geçmez.
+
 Başka bir MCP istemcisi kullanıyorsan komut `DinamikAda.exe --mcp` şeklindedir (stdio). Tarayıcıdaki ChatGPT bu bilgisayara ulaşamadığı için desteklenmez.
 
-Aynı ekrandan kendi MCP sunucunu da ekleyebilirsin (Streamable HTTP). Anahtar adresin içinde olabilir veya ayrı yazılabilir. OAuth ile giriş isteyen sunucular henüz desteklenmez. Ada yalnızca okuyan ve girdi istemeyen araçları çalıştırır. **İzle** dediğin sonuca beş dakikada bir bakar.
+Aynı ekrandan kendi MCP sunucunu da ekleyebilirsin (Streamable HTTP). Anahtar adresin içinde olabilir veya ayrı yazılabilir. OAuth ile giriş isteyen sunucular henüz desteklenmez. Ada yalnızca okuyan araçları çalıştırır, takvim dışında girdi isteyenleri göstermez. **İzle** dediğin sonuca beş dakikada bir bakar.
+
+Sunucuda `list_events` gibi bir takvim aracı veya türleri arasında `event` olan genel bir listeleme aracı varsa etkinlikler Takvim sekmesine kendiliğinden gelir ve 15 dakikada bir yenilenir. Ada takvimi değiştirmez. Eşleme ayarlardan kapatılabilir.
 
 ## Kurulum
 

@@ -9,13 +9,14 @@ internal static class AgentTools
 {
     private static int _messages;
 
-    public static string Run(IslandController c, string client, string tool, JsonObject input)
+    public static async Task<string> RunAsync(IslandController c, string client, string tool, JsonObject input, CancellationToken stop)
     {
         if (!c.Settings.AgentEnabled) throw new ToolException("AI access is turned off in the Dinamik Ada settings.");
         return tool switch
         {
             "show_message" => ShowMessage(c, client, input),
             "set_task" => SetTask(c, client, input),
+            "ask_user" => await AskAsync(c, client, input, stop),
             "send_text" => SendText(c, client, input),
             "start_timer" => StartTimer(c, input),
             "stop_timer" => StopTimer(c),
@@ -59,6 +60,23 @@ internal static class AgentTools
             default:
                 throw new ToolException("status must be running, done or failed.");
         }
+    }
+
+    private static async Task<string> AskAsync(IslandController c, string client, JsonObject input, CancellationToken stop)
+    {
+        var text = AgentQuestion.Clean(McpServer.Text(input["question"]), "question", AgentQuestion.MaxText);
+        if (text.Length == 0) throw new ToolException("question is required.");
+        var detail = AgentQuestion.Clean(McpServer.Text(input["detail"]), "detail", AgentQuestion.MaxDetail);
+        var custom = input["options"] is JsonArray list ? AgentQuestion.CleanOptions(list.Select(McpServer.Text)) : null;
+        var wait = TimeSpan.FromSeconds(Math.Clamp(Number(input, "seconds") ?? 50, 10, 300));
+        var question = new AgentQuestion(client, text, detail, custom ?? [Loc.T("Evet", "Yes"), Loc.T("Hayır", "No")], DateTime.UtcNow + wait);
+        return await c.AskAsync(question, stop) switch
+        {
+            AskResult.Answered when question.Answer.Result is { } chosen =>
+                "The user answered: " + (custom is not null ? custom[chosen] : chosen == 0 ? "yes" : "no"),
+            AskResult.TimedOut => "No answer: the time ran out. This is not approval. Ask in the chat if you still need a decision.",
+            _ => "No answer: the user closed the question. This is not approval.",
+        };
     }
 
     private static string SendText(IslandController c, string client, JsonObject input)

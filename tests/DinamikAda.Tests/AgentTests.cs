@@ -10,43 +10,43 @@ namespace DinamikAda.Tests;
 
 public class McpServerTests
 {
-    private static readonly McpServer Server = new((tool, input) => tool == "stop_timer" ? throw new ToolException("olmadı") : $"{tool} {input["title"]}");
-    private static JsonNode Ask(string json) => JsonNode.Parse(Server.Handle(json)!)!;
+    private static readonly McpServer Server = new((tool, input, _) => tool == "stop_timer" ? throw new ToolException("olmadı") : Task.FromResult($"{tool} {input["title"]}"));
+    private static async Task<JsonNode> Ask(string json) => JsonNode.Parse((await Server.HandleAsync(json))!)!;
 
     [Fact]
-    public void Older_clients_shake_hands_first()
+    public async Task Older_clients_shake_hands_first()
     {
-        var hello = Ask("""{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"1"}}}""");
+        var hello = await Ask("""{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"1"}}}""");
         Assert.Equal(0, (int)hello["id"]!);
         Assert.Equal("2025-06-18", (string?)hello["result"]!["protocolVersion"]);
-        Assert.Null(Server.Handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
-        var tools = Ask("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""");
+        Assert.Null(await Server.HandleAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
+        var tools = await Ask("""{"jsonrpc":"2.0","id":"a","method":"tools/list"}""");
         Assert.Equal(McpServer.Tools.Count, tools["result"]!["tools"]!.AsArray().Count);
         Assert.Null(tools["result"]!["resultType"]);
-        Assert.Equal("2025-11-25", (string?)Ask("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}""")["result"]!["protocolVersion"]);
+        Assert.Equal("2025-11-25", (string?)(await Ask("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}"""))["result"]!["protocolVersion"]);
     }
 
     [Fact]
-    public void Newer_clients_skip_the_handshake()
+    public async Task Newer_clients_skip_the_handshake()
     {
         const string meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}";
-        var found = Ask("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{" + meta + "}}")["result"]!;
+        var found = (await Ask("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{" + meta + "}}"))["result"]!;
         Assert.Equal("2026-07-28", (string?)found["supportedVersions"]![0]);
         Assert.Equal("complete", (string?)found["resultType"]);
-        var list = Ask("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{" + meta + "}}")["result"]!;
+        var list = (await Ask("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{" + meta + "}}"))["result"]!;
         Assert.NotNull(list["ttlMs"]);
-        var wrong = Ask("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"1900-01-01\"}}}");
+        var wrong = await Ask("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"1900-01-01\"}}}");
         Assert.Equal(-32022, (int)wrong["error"]!["code"]!);
     }
 
     [Fact]
-    public void Runs_tools_and_reports_failures_to_the_model()
+    public async Task Runs_tools_and_reports_failures_to_the_model()
     {
-        var ok = Ask("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"show_message","arguments":{"title":"çğış"}}}""");
+        var ok = await Ask("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"show_message","arguments":{"title":"çğış"}}}""");
         Assert.Contains("çğış", (string?)ok["result"]!["content"]![0]!["text"]);
-        var failed = Ask("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"stop_timer"}}""");
+        var failed = await Ask("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"stop_timer"}}""");
         Assert.True((bool)failed["result"]!["isError"]!);
-        Assert.Equal(-32602, (int)Ask("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"format_disk"}}""")["error"]!["code"]!);
+        Assert.Equal(-32602, (int)(await Ask("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"format_disk"}}"""))["error"]!["code"]!);
     }
 
     [Theory]
@@ -54,7 +54,7 @@ public class McpServerTests
     [InlineData("[]", -32600)]
     [InlineData("""{"id":1}""", -32600)]
     [InlineData("""{"id":1,"method":"yok"}""", -32601)]
-    public void Garbage_gets_an_error_not_a_crash(string line, int code) => Assert.Equal(code, (int)Ask(line)["error"]!["code"]!);
+    public async Task Garbage_gets_an_error_not_a_crash(string line, int code) => Assert.Equal(code, (int)(await Ask(line))["error"]!["code"]!);
 
     [Fact]
     public void Bridge_answers_listing_itself_and_explains_when_the_island_is_closed()
@@ -278,6 +278,115 @@ public class ClipTests
         thread.Start();
         thread.Join();
         Assert.Equal([true, true, false, false], results);
+    }
+}
+
+public class McpCalendarTests
+{
+    private static readonly DateTime From = new(2027, 1, 1), To = new(2027, 3, 1);
+    private static List<CalendarEvent> Read(string rows) => McpCalendar.Read("{\"total\":1,\"records\":[" + rows + "]}", From, To).Events!;
+    private static JsonObject? Arguments(string tool, string schema) => McpCalendar.Arguments(tool, JsonNode.Parse(schema) as JsonObject);
+
+    [Fact]
+    public void Finds_the_calendar_in_a_general_listing_tool()
+    {
+        var input = Arguments("list_records", """{"properties":{"kind":{"enum":["task","event","booking"]},"limit":{"type":"integer","maximum":100},"offset":{"type":"integer"},"query":{"type":"string"}},"required":["kind"]}""")!;
+        Assert.Equal("""{"kind":"event","limit":100,"offset":0}""", input.ToJsonString());
+        Assert.Null(McpCalendar.NextPage(input, 23));
+        Assert.Equal(100, (int)McpCalendar.NextPage(input, 100)!["offset"]!);
+    }
+
+    [Theory]
+    [InlineData("list_events", "{}", true)]
+    [InlineData("get_calendar", "{}", true)]
+    [InlineData("list_events", """{"required":["calendarId"]}""", false)]
+    [InlineData("list_tasks", "{}", false)]
+    [InlineData("prevent", "{}", false)]
+    [InlineData("get_record", """{"properties":{"kind":{"enum":["event"]},"id":{}},"required":["kind","id"]}""", false)]
+    [InlineData("list_records", """{"properties":{"kind":{"enum":["task"]}},"required":["kind"]}""", false)]
+    public void Uses_a_tool_only_when_every_input_is_known(string tool, string schema, bool ok) => Assert.Equal(ok, Arguments(tool, schema) is not null);
+
+    [Fact]
+    public void Reads_separate_date_and_time_with_the_end_in_the_title()
+    {
+        var day = new DateTime(2027, 1, 5);
+        var shift = Assert.Single(Read("""{"title":"Kurs 09.15 - 11.45","date":"2027-01-05","time":"09:15","client":"Ofis","status":"Planlandı"}"""));
+        Assert.Equal(new CalendarEvent("Kurs 09.15 - 11.45", day.AddHours(9.25), day.AddHours(11.75), false, "Ofis"), shift);
+        Assert.Equal(day.AddDays(1), Assert.Single(Read("""{"title":"Konser 21.00 - 00.00","date":"2027-01-05","time":"21:00"}""")).End);
+        // Başlangıcı tutmayan aralık bitiş sayılmaz.
+        var other = Assert.Single(Read("""{"title":"Rapor 08.00 - 16.00","date":"2027-01-05","time":"18:30"}"""));
+        Assert.Equal(other.Start, other.End);
+    }
+
+    [Fact]
+    public void Reads_all_day_and_full_timestamps()
+    {
+        var day = new DateTime(2027, 1, 5);
+        Assert.Equal(new CalendarEvent("Tatil", day, day.AddDays(1), true, ""), Assert.Single(Read("""{"title":"Tatil","date":"2027-01-05","time":""}""")));
+        var google = Assert.Single(Read("""{"summary":"Toplantı","start":{"dateTime":"2027-01-05T10:00:00Z"},"end":{"dateTime":"2027-01-05T11:00:00Z"}}"""));
+        Assert.Equal(new DateTime(2027, 1, 5, 10, 0, 0, DateTimeKind.Utc).ToLocalTime(), google.Start);
+        Assert.Equal(TimeSpan.FromHours(1), google.End - google.Start);
+    }
+
+    [Fact]
+    public void Skips_cancelled_and_far_events_and_rejects_other_data()
+    {
+        Assert.Empty(Read("""{"title":"a","date":"2027-01-05","status":"İptal"},{"title":"b","date":"2027-01-05","status":"cancelled"},{"title":"c","date":"2020-01-05"}"""));
+        Assert.Empty(McpCalendar.Read("""{"records":[]}""", From, To).Events!);
+        foreach (var other in new[] { "düz metin", "{}", "5", """[{"id":1,"name":"Ali"}]""", """[{"title":"a","date":"yarın"}]""" })
+            Assert.Null(McpCalendar.Read(other, From, To).Events);
+    }
+
+    [Fact]
+    public void Linked_events_join_the_calendar_and_leave_with_the_connection()
+    {
+        using var calendar = new CalendarService();
+        var e = new CalendarEvent("Toplantı", From.AddHours(9), From.AddHours(10), false, "");
+        calendar.Link([e with { Title = "Sonra", Start = From.AddHours(12) }, e, e], null);
+        Assert.True(calendar.HasSource);
+        Assert.Equal(["Toplantı", "Sonra"], calendar.On(From).Select(x => x.Title));
+        calendar.Link([e], "hata");
+        Assert.Equal("hata", calendar.Error);
+        calendar.Link(null, "hata");
+        Assert.False(calendar.HasSource);
+        Assert.Null(calendar.Error);
+        Assert.Empty(calendar.Events);
+    }
+}
+
+public class QuestionTests
+{
+    private static AgentQuestion Make() => new("Claude", "Devam?", "", ["Evet", "Hayır"], DateTime.UtcNow.AddSeconds(50));
+
+    [Fact]
+    public async Task Only_a_real_button_counts_and_the_first_answer_wins()
+    {
+        var question = Make();
+        question.Choose(1);
+        question.Choose(0);
+        Assert.Equal(1, await question.Answer);
+        foreach (var wrong in new int?[] { null, -1, 2 })
+        {
+            var closed = Make();
+            closed.Choose(wrong);
+            Assert.Null(await closed.Answer);
+        }
+    }
+
+    [Fact]
+    public void Text_is_shown_in_full_or_rejected()
+    {
+        Assert.Equal("Silinsin mi? abc", AgentQuestion.Clean("  Silinsin\r\n\tmi? a\u202Eb\u200Bc ", "question", 200));
+        Assert.Throws<ToolException>(() => AgentQuestion.Clean(new string('a', 201), "question", 200));
+        Assert.Equal("", AgentQuestion.Clean(null, "detail", 10));
+    }
+
+    [Fact]
+    public void Options_must_be_distinct_and_few()
+    {
+        Assert.Equal(["A", "B"], AgentQuestion.CleanOptions([" A", "B "]));
+        foreach (var bad in new string?[][] { ["A"], ["A", "a"], ["A", " "], ["A", null], ["1", "2", "3", "4"] })
+            Assert.Throws<ToolException>(() => AgentQuestion.CleanOptions(bad));
     }
 }
 

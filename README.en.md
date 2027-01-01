@@ -18,10 +18,10 @@ Five shapes: **Island** (floating capsule), **Notch** (MacBook style), **Drop** 
 - **Indicators:** volume, brightness, charging, low battery, Bluetooth devices and their battery, microphone.
 - **File shelf:** drag files or text onto the island, then drop them somewhere else. Includes copy and share.
 - **Clipboard:** recently copied text, links, colors, images and files. Click to copy again, pin what you use often.
-- **Claude and ChatGPT:** they can show task progress and messages in the island (MCP).
-- **Your own MCP server:** see information from your dashboard and get told when it changes.
+- **Claude and ChatGPT:** they can show task progress and messages in the island and ask you questions with buttons (MCP).
+- **Your own MCP server:** see information from your dashboard and get told when it changes. If it has a calendar, it syncs automatically.
 - **Timer:** countdown, stopwatch and pomodoro.
-- **Calendar:** month view and events from an iCal (.ics) link.
+- **Calendar:** month view and events from an iCal (.ics) link or your MCP server.
 - **Mirror, system monitor, camera and microphone indicator, optional notifications.**
 - A second activity moves into its own bubble.
 - Multiple displays. Turkish and English.
@@ -34,9 +34,15 @@ Five shapes: **Island** (floating capsule), **Notch** (MacBook style), **Drop** 
 
 **Settings > AI** has a **Connect** button for Claude desktop, Claude Code and ChatGPT desktop (shared with Codex). It adds the island to that app's MCP list and keeps a backup of the settings file. Restart the app, then ask for something like "run the tests and show progress in the island".
 
-Tools: `set_task`, `show_message`, `send_text`, `start_timer`, `stop_timer`, `media_control`, `get_status`. For any other MCP client, use the command `DinamikAda.exe --mcp` (stdio). ChatGPT in the browser can't reach this PC, so it isn't supported.
+![A question in the island](docs/question.png)
 
-You can also add your own MCP server (Streamable HTTP). The key can be part of the address or entered separately. Servers that require an OAuth sign-in aren't supported yet. The island only runs read-only tools that need no input. Results you choose to **Watch** are checked every five minutes.
+`ask_user` shows a question with Yes and No, or up to three custom buttons, and waits for your answer. Only clicking a button counts. If time runs out or you close the question, the AI is told it was not approved. This does not replace the permission prompts in Claude or ChatGPT.
+
+Tools: `set_task`, `ask_user`, `show_message`, `send_text`, `start_timer`, `stop_timer`, `media_control`, `get_status`. For any other MCP client, use the command `DinamikAda.exe --mcp` (stdio). ChatGPT in the browser can't reach this PC, so it isn't supported.
+
+You can also add your own MCP server (Streamable HTTP). The key can be part of the address or entered separately. Servers that require an OAuth sign-in aren't supported yet. The island only runs read-only tools and, apart from calendars, hides those that need input. Results you choose to **Watch** are checked every five minutes.
+
+If the server has a calendar tool such as `list_events`, or a general listing tool that accepts `event` as a kind, its events appear in the Calendar tab automatically and refresh every 15 minutes. The island never changes the calendar. You can turn syncing off in the settings.
 
 ## Install
 

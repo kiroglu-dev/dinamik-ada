@@ -13,11 +13,12 @@ public sealed record ServerTool(string Name, string Title, string Description, s
 /// <summary>
 /// Adanın MCP sunucusu. Yalnızca ileti çözer; aracı kimin çalıştıracağını bilmez, bu yüzden hem köprüde hem testte kullanılır.
 /// </summary>
-public sealed class McpServer(Func<string, JsonObject, string> run)
+public sealed class McpServer(Func<string, JsonObject, CancellationToken, Task<string>> run)
 {
     private const string Instructions =
         "Dinamik Ada is a small always-visible island at the top of the user's Windows screen. "
         + "Use set_task to show live progress of long work and mark it done or failed at the end. "
+        + "Use ask_user for a short decision you need from the user; no answer never means yes. "
         + "Use show_message only for things worth interrupting the user for. Keep texts short and in the user's language.";
 
     // ASCII dışı harfler okunur kalsın; çıktı HTML'e gömülmez.
@@ -29,6 +30,8 @@ public sealed class McpServer(Func<string, JsonObject, string> run)
             """{"type":"object","properties":{"title":{"type":"string","description":"Short title, up to about 40 characters"},"body":{"type":"string","description":"Optional details, up to about 120 characters"},"kind":{"type":"string","enum":["info","success","warning","error"]},"seconds":{"type":"number","minimum":2,"maximum":20}},"required":["title"]}""", false),
         new("set_task", "Show task progress", "Shows or updates one live task in the island. Call again with the same or a new title to update it. Finish with status done or failed.",
             """{"type":"object","properties":{"title":{"type":"string","description":"What is being done, up to about 30 characters"},"detail":{"type":"string","description":"Current step"},"progress":{"type":"number","minimum":0,"maximum":100,"description":"Percent, omit when unknown"},"status":{"type":"string","enum":["running","done","failed"]}},"required":["title"]}""", false),
+        new("ask_user", "Ask the user", "Shows a question with buttons in the island and waits for the user's choice. Only an explicit answer counts: if the user does not answer or closes it, do not proceed as if they agreed. Put everything the user needs to decide in the question and detail. This does not replace your app's own permission prompts.",
+            """{"type":"object","properties":{"question":{"type":"string","maxLength":200,"description":"The full question"},"detail":{"type":"string","maxLength":300,"description":"What exactly will happen"},"options":{"type":"array","items":{"type":"string","maxLength":24},"minItems":2,"maxItems":3,"description":"Button texts, in the user's language. Omit for yes and no"},"seconds":{"type":"number","minimum":10,"maximum":300,"description":"How long to wait, 50 by default. Keep it below your tool timeout"}},"required":["question"]}""", false),
         new("send_text", "Send text to the clipboard list", "Puts text in the island's clipboard list. The user's clipboard is not changed until they click it.",
             """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}""", false),
         new("start_timer", "Start a countdown", "Starts a countdown in the island. Fails if a timer is already active unless replace is true.",
@@ -41,7 +44,7 @@ public sealed class McpServer(Func<string, JsonObject, string> run)
     ];
 
     /// <summary>Tek satırlık iletiyi işler. Bildirimlere yanıt verilmez, null döner.</summary>
-    public string? Handle(string line)
+    public async Task<string?> HandleAsync(string line, CancellationToken stop = default)
     {
         JsonObject? message;
         try { message = JsonNode.Parse(line) as JsonObject; }
@@ -78,11 +81,11 @@ public sealed class McpServer(Func<string, JsonObject, string> run)
                 }), true),
                 "ping" => Reply(id, [], modern),
                 "tools/list" => Reply(id, modern ? Cacheable(ToolList()) : ToolList(), modern),
-                "tools/call" => Call(id, parameters, modern),
+                "tools/call" => await CallAsync(id, parameters, modern, stop),
                 _ => Error(id, -32601, "Method not found"),
             };
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.Error("MCP isteği", e);
             return Error(id, -32603, "Internal error");
@@ -95,13 +98,13 @@ public sealed class McpServer(Func<string, JsonObject, string> run)
         ["isError"] = true,
     }, modern);
 
-    private string Call(JsonNode id, JsonObject parameters, bool modern)
+    private async Task<string> CallAsync(JsonNode id, JsonObject parameters, bool modern, CancellationToken stop)
     {
         var name = Text(parameters["name"]);
         if (Tools.All(t => t.Name != name)) return Error(id, -32602, "Unknown tool");
         try
         {
-            var text = run(name!, parameters["arguments"] as JsonObject ?? []);
+            var text = await run(name!, parameters["arguments"] as JsonObject ?? [], stop);
             return Reply(id, new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) }, modern);
         }
         catch (ToolException e)

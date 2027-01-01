@@ -134,6 +134,9 @@ public sealed class McpConnection
     /// <summary>Sonucu düzenli okunan ve değişince adada gösterilen araç. Boşsa izleme yoktur.</summary>
     public string WatchTool { get; set; } = "";
 
+    /// <summary>Sunucuda takvim varsa etkinlikleri Takvim sekmesine gelsin mi?</summary>
+    public bool SyncCalendar { get; set; } = true;
+
     [JsonIgnore]
     public Uri? Address => McpClient.ParseAddress(Secret.Unprotect(AddressSecret));
 

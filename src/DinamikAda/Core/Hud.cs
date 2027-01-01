@@ -79,9 +79,9 @@ public sealed class HudQueue
     }
 
     /// <summary>Fare üzerindeyken okunan bilgi kaybolmasın diye süreyi uzatır.</summary>
-    public void Hold(DateTime now)
+    public void Hold(DateTime now, double seconds = 1)
     {
-        if (Current is not null && Until < now.AddSeconds(1)) Until = now.AddSeconds(1);
+        if (Current is not null && Until < now.AddSeconds(seconds)) Until = now.AddSeconds(seconds);
     }
 
     public void Clear()

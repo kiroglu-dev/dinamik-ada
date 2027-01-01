@@ -49,7 +49,8 @@ public sealed class IslandWindow : Window
     private readonly CompactView _compactView;
     private readonly HudView _hudView;
     private readonly ExpandedView _expandedView;
-    private readonly Layer _compact, _hud, _expanded;
+    private readonly QuestionView _questionView;
+    private readonly Layer _compact, _hud, _expanded, _question;
     private readonly DispatcherTimer _pointer = new() { Interval = TimeSpan.FromMilliseconds(60) };
 
     private readonly Spring _w = new(120), _h = new(34), _top = new(8), _topRadius = new(17), _bottomRadius = new(17),
@@ -85,6 +86,7 @@ public sealed class IslandWindow : Window
         _compactView = new CompactView(controller);
         _hudView = new HudView(controller);
         _expandedView = new ExpandedView(controller, this);
+        _questionView = new QuestionView(controller);
         _bubble = new BubbleView(controller)
         {
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -93,7 +95,7 @@ public sealed class IslandWindow : Window
             RenderTransform = new TransformGroup { Children = { _bubbleScale, _bubbleMove } },
             Visibility = Visibility.Collapsed,
         };
-        (_compact, _hud, _expanded) = (new Layer(_compactView), new Layer(_hudView), new Layer(_expandedView));
+        (_compact, _hud, _expanded, _question) = (new Layer(_compactView), new Layer(_hudView), new Layer(_expandedView), new Layer(_questionView));
         foreach (var layer in Layers) _content.Children.Add(layer.View);
 
         // Gizli adayı geri çağırmak için ekranın en üstünde neredeyse görünmez bir şerit.
@@ -131,10 +133,10 @@ public sealed class IslandWindow : Window
     }
 
     public MonitorInfo Monitor { get; private set; }
-    public bool IsBusy => _isOpen || _hover;
+    public bool IsBusy => _isOpen || _hover || _c.Question is not null;
     public bool IsOnScreen => !_closed && _c.FullscreenMonitor != Monitor.Handle;
 
-    private Layer[] Layers => [_compact, _hud, _expanded];
+    private Layer[] Layers => [_compact, _hud, _expanded, _question];
     private bool Reduced => _c.Settings.Motion == MotionStyle.Reduced || !SystemParameters.ClientAreaAnimation;
 
     public void ApplySettings()
@@ -182,6 +184,12 @@ public sealed class IslandWindow : Window
         Evaluate();
     }
 
+    /// <summary>Açık ada soruyu örtmesin. Dosya sürüklenirken dokunulmaz, soru sürükleme bitince görünür.</summary>
+    public void MakeRoomForQuestion()
+    {
+        if (!_expandedView.HoldOpen) Collapse();
+    }
+
     /// <summary>Duruma bakar, gösterilecek katmanı ve hedef biçimi seçer.</summary>
     public void Evaluate()
     {
@@ -192,10 +200,17 @@ public sealed class IslandWindow : Window
         Layer layer;
         double w, h;
 
+        var question = _isOpen ? null : _c.Question;
+        _questionView.Show(question);
         if (_isOpen)
         {
             (layer, state) = (_expanded, IslandState.Expanded);
             (w, h) = (_expandedView.PageSize.Width, _expandedView.PageSize.Height);
+        }
+        else if (question is not null)
+        {
+            (layer, state) = (_question, IslandState.Expanded);
+            (w, h) = (_questionView.Width, _questionView.Height);
         }
         else if (_c.Hud.Current is { } hud)
         {
@@ -293,6 +308,7 @@ public sealed class IslandWindow : Window
         StopAnimation();
         _expandedView.Dispose();
         _compactView.Dispose();
+        _questionView.Dispose();
         _bubble.Dispose();
         base.OnClosed(e);
     }
@@ -430,7 +446,7 @@ public sealed class IslandWindow : Window
             if (layer.View.Visibility != Visibility.Visible) continue;
             layer.Move.X = cx - layer.View.Width / 2;
             // Küçük katmanlar yaylanırken ortada kalsın, açık görünüm üstten hizalı olsun.
-            layer.Move.Y = layer == _expanded ? top : top + (h - layer.View.Height) / 2;
+            layer.Move.Y = layer == _expanded || layer == _question ? top : top + (h - layer.View.Height) / 2;
         }
 
         var b = Math.Clamp(_bubbleSize.Value, 0, 1.2);
@@ -466,6 +482,12 @@ public sealed class IslandWindow : Window
         {
             _leftAt = default;
             if (_isOpen) return;
+            if (_c.Question is not null)
+            {
+                _suppressOpen = true; // Yanıttan sonra fare hâlâ üstündeyken ada birden açılmasın.
+                return;
+            }
+
             if (_c.Hud.Current is { } hud)
             {
                 if (hud.Kind is HudKind.Notification or HudKind.Alarm or HudKind.Device) _c.HoldHud();
@@ -508,7 +530,7 @@ public sealed class IslandWindow : Window
 
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
-        if (_isOpen) return;
+        if (_isOpen || _c.Question is not null) return;
         if (_c.Hud.Current is { } hud && (hud.Click is not null || hud.Kind == HudKind.Alarm))
         {
             if (hud.Click is { } click) Safe.Run("Bilgiye tıklama", click);

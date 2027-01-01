@@ -171,6 +171,12 @@ internal static class DevTools
             Shot(null, (c, _) => { c.Media.Inject(Song()); c.SetTask("Claude", DemoTask()); }),
             Shot(null, (c, _) => c.Show(new Hud(HudKind.Notification, "a", "Testler bitti") { Subtitle = "52 testin hepsi geçti.", Trailing = "Claude", Glyph = "\uE73E", Tint = IslandController.Green })),
             Shot(null, (c, _) => c.Show(new Hud(HudKind.Clip, "clip", Loc.T("Kopyalandı", "Copied")) { Subtitle = "https://example.com/rapor", Glyph = IslandController.ClipGlyph(ClipKind.Link) })));
+        Save(folder, "question",
+            Shot(null, (c, _) => Ask(c, "Testler geçti. Değişiklikleri gönderelim mi?", "main dalına 3 commit gönderilecek.")),
+            Shot(s => s.Mode = IslandMode.Notch, (c, _) => Ask(c, "Hangi sürümü hazırlayayım?", "", "Küçük", "Büyük", "Vazgeç")));
+        Save(folder, "question-limits",
+            Shot(s => s.Roundness = 1.6, (c, _) => Ask(c, string.Join(" ", Enumerable.Repeat("En uzun soru", 15)), string.Join(" ", Enumerable.Repeat("uzun açıklama", 21)), "Yirmi dört harfli seçenek", "Hayır")),
+            Shot(s => s.Theme = IslandTheme.Light, (c, _) => Ask(c, "Devam edeyim mi?", "")));
         Save(folder, "notch-width", Shot(s => (s.Mode, s.NotchExtra) = (IslandMode.Notch, 0), (_, _) => { }),
             Shot(s => s.Mode = IslandMode.Notch, (_, _) => { }), Shot(s => (s.Mode, s.NotchExtra) = (IslandMode.Notch, 100), (c, _) => c.Media.Inject(Song())),
             Shot(s => (s.Mode, s.NotchExtra, s.Roundness) = (IslandMode.Notch, 100, 1.6), (c, _) => c.Show(new Hud(HudKind.Notification, "n", "En geniş bildirim") { Subtitle = "Pencereye sığmalı", Trailing = "Deneme", Glyph = "\uE8BD" })));
@@ -179,6 +185,13 @@ internal static class DevTools
     }
 
     private static AgentTask DemoTask() => new("Claude", "Testler çalışıyor", "34 / 52 test", 0.65, DateTime.UtcNow);
+
+    private static AgentQuestion Ask(IslandController c, string text, string detail, params string[] options)
+    {
+        var question = new AgentQuestion("Claude", text, detail, options.Length > 0 ? options : [Loc.T("Evet", "Yes"), Loc.T("Hayır", "No")], DateTime.UtcNow.AddSeconds(50));
+        Safe.Forget("Örnek soru", () => c.AskAsync(question, CancellationToken.None));
+        return question;
+    }
 
     private static void FillClipboard(IslandController c)
     {
@@ -234,6 +247,9 @@ internal static class DevTools
     private static void SettingsShot(string folder, int section)
     {
         var controller = Demo();
+        var connection = new McpConnection { Name = "Panelim", AddressSecret = Secret.Protect("https://example.com/mcp") };
+        controller.Settings.Connections.Add(connection);
+        controller.Connections.Inject(new ConnectionState(connection) { CalendarTool = new("list_events", "Takvim", "", true, false, []) });
         var window = new SettingsWindow(controller, section) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Height = 900 };
         window.Show();
         var content = (FrameworkElement)window.Content;
@@ -443,7 +459,7 @@ internal static class DevTools
         {
             if (controller.Windows.Count == 0) return;
             var window = controller.Windows[random.Next(controller.Windows.Count)];
-            switch (random.Next(17))
+            switch (random.Next(19))
             {
                 case 0: controller.Show(Volume() with { Level = random.NextDouble() }); break;
                 case 1: controller.Show(new Hud((HudKind)random.Next(7), "k" + random.Next(4), "Deneme") { Subtitle = "Uzun bir açıklama metni", Duration = TimeSpan.FromMilliseconds(300) }); break;
@@ -470,6 +486,8 @@ internal static class DevTools
                     break;
                 case 14: controller.SetTask("Claude", random.Next(3) == 0 ? null : DemoTask() with { Progress = random.Next(2) == 0 ? null : random.NextDouble() }); break;
                 case 15: FillClipboard(controller); break;
+                case 17 when controller.Question is null: Ask(controller, "Devam edeyim mi?", random.Next(2) == 0 ? "" : "Uzun bir açıklama metni"); break;
+                case 17 or 18: controller.Question?.Choose(random.Next(3) - 1); break;
                 case 16: controller.Clipboard.Clear(); break;
                 case 13 when random.Next(6) == 0:
                     store.Update(s =>
