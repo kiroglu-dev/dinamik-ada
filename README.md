@@ -2,7 +2,7 @@
 
 Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzeyi, şarj, bildirim ve zamanlayıcı gibi şeyleri gösterir, üzerine gelince büyür.
 
-[English](README.en.md)
+**[Windows 11 için indir (.exe)](../../releases/latest/download/DinamikAda-Kurulum-x64.exe)**  ·  [Diğer dosyalar](../../releases/latest)  ·  [English](README.en.md)
 
 ![Ada görünümü](docs/mode-island.png)
 
@@ -65,9 +65,9 @@ Sunucuda `list_events` gibi bir takvim aracı veya türleri arasında `event` ol
 
 ## Kurulum
 
-[Releases](../../releases) sayfasından kurulum dosyasını veya zip'i indir. Ayrıca .NET kurman gerekmez.
+[Kurulum dosyasını indir](../../releases/latest/download/DinamikAda-Kurulum-x64.exe) ve çalıştır. Yönetici izni ve .NET gerekmez. Kurmadan kullanmak için [zip'i indir](../../releases/latest/download/DinamikAda-x64.zip).
 
-Uygulama imzalı olmadığı için Windows ilk açılışta SmartScreen uyarısı gösterebilir.
+Uygulama imzalı olmadığı için Windows ilk açılışta SmartScreen uyarısı gösterebilir. **Ek bilgi > Yine de çalıştır** ile açılır.
 
 ## Kullanım
 
@@ -102,7 +102,7 @@ Uygulama imzalı olmadığı için Windows ilk açılışta SmartScreen uyarıs�
 Windows 11 ve [.NET 10 SDK](https://dotnet.microsoft.com/download) gerekir.
 
 ```powershell
-.\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 Testleri çalıştırır ve `dist` klasörüne çalışmaya hazır sürümü koyar.

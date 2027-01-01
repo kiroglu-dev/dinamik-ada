@@ -37,14 +37,42 @@ jobs:
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
           New-Item -ItemType Directory -Force artifacts | Out-Null
           ./build.ps1 -Arch x64 -SkipTests
-          Compress-Archive dist/* "artifacts/DinamikAda-$version-x64.zip"
+          Compress-Archive dist/* artifacts/DinamikAda-x64.zip
           choco install innosetup -y --no-progress
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" installer\DinamikAda.iss
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction Ignore | Select-Object -First 1
+          if (-not $iscc) { throw "Inno Setup bulunamadı" }
+          & $iscc.FullName "/DVersion=$version" installer\DinamikAda.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./build.ps1 -Arch arm64 -SkipTests -Output dist-arm64
-          Compress-Archive dist-arm64/* "artifacts/DinamikAda-$version-arm64.zip"
+          Compress-Archive dist-arm64/* artifacts/DinamikAda-arm64.zip
+      # Yayınlamadan önce kurulum dosyası gerçekten kurulup uygulama çalıştırılır.
+      - name: Try installer
+        shell: pwsh
+        run: |
+          $setup = Start-Process artifacts\DinamikAda-Kurulum-x64.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Kurulum hata verdi: $($setup.ExitCode)" }
+          $info = [Diagnostics.ProcessStartInfo]::new("$env:LOCALAPPDATA\Programs\DinamikAda\DinamikAda.exe", "--mcp")
+          $info.RedirectStandardInput = $info.RedirectStandardOutput = $true
+          $app = [Diagnostics.Process]::Start($info)
+          $app.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+          $app.StandardInput.Close()
+          $reply = $app.StandardOutput.ReadToEndAsync()
+          if (-not $app.WaitForExit(60000)) { $app.Kill(); throw "Uygulama kapanmadı" }
+          if ($app.ExitCode -ne 0 -or $reply.Result -notmatch "ask_user") { throw "Uygulama yanıt vermedi" }
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem artifacts).FullName --generate-notes
+        run: |
+          $notes = @"
+          **DinamikAda-Kurulum-x64.exe** dosyasını indir ve çalıştır. Yönetici izni ve .NET gerekmez.
+          Kurmadan kullanmak istersen zip'i aç. ARM işlemcili bilgisayarlar için arm64 zip'i var.
+
+          Uygulama imzalı değildir; Windows uyarı gösterirse **Ek bilgi > Yine de çalıştır** de.
+
+          ---
+
+          Download and run **DinamikAda-Kurulum-x64.exe**. No admin rights or .NET needed. Zip files are portable versions.
+          The app is not code-signed; if Windows warns you, choose **More info > Run anyway**.
+          "@
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem artifacts).FullName --title "Dinamik Ada $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes $notes

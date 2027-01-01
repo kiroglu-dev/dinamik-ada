@@ -1,4 +1,4 @@
-﻿; Inno Setup 6 betiği. Önce build.ps1 çalıştırılmalı, sonra: iscc /DVersion=1.0.0 installer\DinamikAda.iss
+; Inno Setup 6 betiği. Önce build.ps1 çalıştırılmalı, sonra: iscc /DVersion=1.0.0 installer\DinamikAda.iss
 #ifndef Version
   #define Version "1.0.0"
 #endif
@@ -17,7 +17,8 @@ MinVersion=10.0.22000
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-OutputBaseFilename=DinamikAda-Kurulum-{#Version}-x64
+; Adında sürüm yok: README'deki "son sürümü indir" bağlantısı hiç değişmesin.
+OutputBaseFilename=DinamikAda-Kurulum-x64
 SetupIconFile=..\src\DinamikAda\Assets\icon.ico
 UninstallDisplayIcon={app}\DinamikAda.exe
 Compression=lzma2

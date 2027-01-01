@@ -2,7 +2,7 @@
 
 A dynamic island for Windows 11. It sits at the top of your screen, shows music, volume, charging, notifications and timers, and grows when you hover over it.
 
-[Türkçe](README.md)
+**[Download for Windows 11 (.exe)](../../releases/latest/download/DinamikAda-Kurulum-x64.exe)**  ·  [Other files](../../releases/latest)  ·  [Türkçe](README.md)
 
 ![Island](docs/mode-island.png)
 
@@ -46,7 +46,7 @@ If the server has a calendar tool such as `list_events`, or a general listing to
 
 ## Install
 
-Download the installer or zip from [Releases](../../releases). You don't need to install .NET. The app isn't code-signed, so Windows may show a SmartScreen warning the first time.
+[Download the installer](../../releases/latest/download/DinamikAda-Kurulum-x64.exe) and run it, or get the [portable zip](../../releases/latest/download/DinamikAda-x64.zip). No admin rights or .NET needed. The app isn't code-signed, so Windows may show a SmartScreen warning the first time; choose **More info > Run anyway**.
 
 ## Privacy
 
@@ -64,7 +64,7 @@ No accounts, telemetry or ads. The app only goes online to read the calendar and
 Requires Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```powershell
-.\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 ## License
