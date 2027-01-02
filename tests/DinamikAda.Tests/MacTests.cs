@@ -146,6 +146,35 @@ public class MacTests
         Directory.Delete(root, true);
     }
 
+    [Theory]
+    [InlineData(0, 222, 0)]
+    [InlineData(11, 222, 0)]
+    [InlineData(111, 222, 0.5)]
+    [InlineData(211, 222, 1)]
+    [InlineData(900, 222, 1)]
+    [InlineData(5, 10, 0)]
+    public void Slider_knob_follows_the_pointer(double x, double width, double expected) => Assert.Equal(expected, DinamikAda.UI.Mac.MacSlider.ValueAt(x, width), 6);
+
+    [Fact]
+    public void Theme_switch_writes_both_values()
+    {
+        const string path = @"Software\DinamikAda-test";
+        try
+        {
+            foreach (var dark in new[] { true, false })
+            {
+                WindowsTheme.Write(dark, path);
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path)!;
+                Assert.Equal(dark ? 0 : 1, key.GetValue("AppsUseLightTheme"));
+                Assert.Equal(dark ? 0 : 1, key.GetValue("SystemUsesLightTheme"));
+            }
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, false);
+        }
+    }
+
     [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {

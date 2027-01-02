@@ -215,6 +215,8 @@ internal static class DevTools
         controller.Brightness.Inject(0.75);
         var shell = controller.Mac;
         shell.Network.Inject(NetworkKind.Wifi, "Ev", 3);
+        shell.Radios.Inject(true, true);
+        controller.Media.Inject(Song());
         shell.ActiveApp.Inject(new AppInfo("explorer", Loc.T("Dosya Gezgini", "File Explorer"), @"C:\Windows\explorer.exe", false), 0);
         Brush wall = dark
             ? new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x6B), Color.FromRgb(0xB0, 0x4A, 0x9A), 35)
@@ -251,16 +253,16 @@ internal static class DevTools
             Draw(dc, island.Root, (DemoMonitor.Width - island.Root.Width) / 2, 0);
             Draw(dc, dock.Root, dockX, dockY);
             Popup(dc, new MacMenu(shell.Popups, shell.Menus.System()), 8, controller.Settings.MenuBarHeight);
-            Popup(dc, new MacMenu(shell.Popups, shell.Menus.Battery()), 1150, controller.Settings.MenuBarHeight);
+            Popup(dc, new ControlCenter(shell), 1440 - 352, controller.Settings.MenuBarHeight + 6, 18);
         }
 
         var shot = Bitmap(visual, DemoMonitor.Width, DemoMonitor.Height, ShotScale);
         controller.Dispose();
         return shot;
 
-        void Popup(DrawingContext dc, FrameworkElement content, double x, double y)
+        void Popup(DrawingContext dc, FrameworkElement content, double x, double y, double radius = 10)
         {
-            var popup = new MacPopup(content, DemoMonitor, backdrop, dark);
+            var popup = new MacPopup(content, DemoMonitor, backdrop, dark, radius);
             popup.Layout(_ => new Point(x, y));
             (popup.Root.Width, popup.Root.Height) = (popup.Width, popup.Height);
             Settle(popup.Root);
@@ -292,6 +294,16 @@ internal static class DevTools
         steps.Add(("escape", () => Press(0x1B)));
         steps.Add(("closed", () => { if (controller.Mac.Popups.IsOpen) Log.Error("Esc menüyü kapatmadı"); }));
         var dock = controller.Mac.Dock!;
+        steps.Add(("controls", () => controller.Mac.Bars[0].PressControls()));
+        steps.Add(("controls-ready", () =>
+        {
+            // Aynı durumu yeniden yazmak bağlantıyı kesmeden Windows'un izin verip vermediğini gösterir.
+            var radios = controller.Mac.Radios;
+            Log.Info($"Alıcılar: Wi-Fi {radios.Wifi}, Bluetooth {radios.Bluetooth}");
+            if (radios.Wifi is { } wifi) radios.SetWifi(wifi);
+            if (radios.Bluetooth is { } bluetooth) radios.SetBluetooth(bluetooth);
+        }));
+        steps.Add(("controls-closed", controller.Mac.Popups.Close));
         steps.Add(("dock", () => dock.Point(3)));
         steps.Add(("dock-hover", () => dock.OpenMenuAt(3)));
         steps.Add(("dock-menu", () => { controller.Mac.Popups.Close(); dock.Leave(); }));

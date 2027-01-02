@@ -32,6 +32,7 @@ internal sealed class MacShell : IDisposable
     public ActiveAppService ActiveApp { get; } = new();
     public NetworkService Network { get; } = new();
     public TaskbarService Taskbar { get; } = new();
+    public RadioService Radios { get; } = new();
 
     public IReadOnlyList<MenuBarWindow> Bars => _bars;
     public DockWindow? Dock => _dock;
@@ -160,7 +161,8 @@ internal sealed class MacShell : IDisposable
 
     public void OpenNotifications() => Desktop.Send(0x5B, 'N');
 
-    public void OpenControls(MenuBarWindow bar, FrameworkElement item) => Desktop.Send(0x5B, 'A');
+    public void OpenControls(MenuBarWindow bar, FrameworkElement item) =>
+        Popups.Open(item, new ControlCenter(this), bar.Monitor, size => new Point(bar.Monitor.X + bar.Monitor.Width - size.Width, bar.Under(item).Y + 6 * bar.Monitor.Scale), bar.HitBar, 18);
 
     /// <summary>Ekranın üst ortasına yakın, macOS uyarısı gibi bir kutu açar.</summary>
     public void Alert(FrameworkElement content)

@@ -266,6 +266,8 @@ internal sealed class MenuBarWindow : Window
     /// <summary>Geliştirici araçları için soldan sırayla menü açar.</summary>
     internal void PressAt(int index) => Press((Item)_left.Children[index]);
 
+    internal void PressControls() => Press(_right.Children.Cast<Item>().Single(i => i.Child is Border { Child: StatusIcon { Glyph: StatusGlyph.Controls } }));
+
     private void OpenNext(Item from, int step)
     {
         var items = _left.Children.Cast<Item>().Concat(_right.Children.Cast<Item>())

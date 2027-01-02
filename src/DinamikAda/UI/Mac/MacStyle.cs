@@ -113,6 +113,7 @@ internal sealed class StatusIcon : FrameworkElement
         SetResourceReference(InkProperty, "Fg");
     }
 
+    public StatusGlyph Glyph => _glyph;
     public Brush Ink { get => (Brush)GetValue(InkProperty); set => SetValue(InkProperty, value); }
 
     /// <param name="value">Pil için 0..1, kablosuz ağ için çekim gücü (0-3).</param>
