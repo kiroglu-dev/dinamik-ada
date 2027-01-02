@@ -100,6 +100,13 @@ public static class Native
         return list;
     }
 
+    /// <summary>Görev çubuğu ve kenar çubukları dışında kalan alan, ekran pikseli olarak.</summary>
+    public static RECT WorkArea(nint monitor)
+    {
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        return GetMonitorInfo(monitor, ref info) ? info.Work : default;
+    }
+
     public static nint CursorMonitor() => GetCursorPos(out var p) ? MonitorFromPoint(p, 2) : 0;
 
     private static MonitorInfo? Describe(nint handle)

@@ -24,6 +24,7 @@ internal sealed class MacShell : IDisposable
             foreach (var bar in _bars) bar.UpdateApp();
         };
         Search = new SearchEngine(this);
+        Widgets = new WidgetBoard(this);
         _searchKey.Pressed += ToggleSearch;
         Popups.Changed += () =>
         {
@@ -43,6 +44,8 @@ internal sealed class MacShell : IDisposable
     public RadioService Radios { get; } = new();
     public AppCatalog Apps { get; } = new();
     public SearchEngine Search { get; }
+    public WidgetBoard Widgets { get; }
+    public WeatherService Weather { get; } = new();
     public OverlayWindow? Overlay => _overlay;
 
     /// <summary>Seçilen arama kısayolunu başka bir uygulama mı kullanıyor?</summary>
@@ -57,6 +60,7 @@ internal sealed class MacShell : IDisposable
     {
         var s = Island.Settings;
         ApplySearchKey();
+        Safe.Run("Widget'lar", Widgets.Apply);
         // Liste bir saniyede okunuyor; ilk arama beklemesin.
         if (s.MacMenuBar || s.MacDock || s.SearchKey != SearchKey.Off) Apps.Refresh();
         if (s.MacMenuBar != _bars.Count > 0 || s.MacDock != _dock is not null || (IsActive && _language != s.Language))
@@ -76,6 +80,7 @@ internal sealed class MacShell : IDisposable
     /// <summary>Ekranlar değişince veya parça açılıp kapanınca her şeyi baştan kurar.</summary>
     public void Rebuild()
     {
+        Safe.Run("Widget'lar", Widgets.Apply);
         Popups.Close();
         CloseAll();
         var s = Island.Settings;
@@ -134,6 +139,7 @@ internal sealed class MacShell : IDisposable
     {
         foreach (var bar in _bars) Safe.Run("Duvar kâğıdı", () => bar.Wall(Backdrop.FromWallpaper(bar.Monitor)));
         if (_dock is { } dock) Safe.Run("Duvar kâğıdı", () => dock.Wall(Backdrop.FromWallpaper(dock.Monitor)));
+        Safe.Run("Duvar kâğıdı", Widgets.RefreshWall);
     }
 
     public void OnForeground()
@@ -148,6 +154,7 @@ internal sealed class MacShell : IDisposable
         foreach (var bar in _bars) bar.UpdateClock();
         Safe.Run("Görev çubuğu", Taskbar.Refresh);
         _dock?.OnSecond();
+        Safe.Run("Widget'lar", Widgets.OnSecond);
     }
 
     /// <summary>Tam ekran uygulamanın olduğu ekranda çubuk kalkar.</summary>
@@ -175,7 +182,20 @@ internal sealed class MacShell : IDisposable
         }
     }
 
-    public void OpenSettings() => Island.OpenSettings();
+    public void OpenSettings() => Island.OpenSettings(SettingsWindow.MacSection);
+
+    /// <summary>Widget galerisini açar, kapalıysa widget'ları da açar.</summary>
+    public void OpenWidgets()
+    {
+        if (!Island.Settings.MacWidgets) Island.Store.Update(s => s.MacWidgets = true);
+        var monitors = Native.Monitors();
+        if ((monitors.FirstOrDefault(m => m.Primary) ?? monitors.FirstOrDefault()) is not { } monitor) return;
+        Popups.Close();
+        Show(new WidgetGallery(this, monitor, Backdrop.FromWallpaper(monitor), DockSpace(monitor)));
+    }
+
+    /// <summary>Dock'un o ekranın altında kapladığı yükseklik.</summary>
+    private double DockSpace(MonitorInfo monitor) => _dock is { } d && d.Monitor.Handle == monitor.Handle && !Island.Settings.DockAutoHide ? d.View.Thickness : 0;
 
     public void OpenSearch()
     {
@@ -214,9 +234,8 @@ internal sealed class MacShell : IDisposable
 
         var monitors = Native.Monitors();
         if ((on ?? monitors.FirstOrDefault(m => m.Handle == Native.CursorMonitor()) ?? monitors.FirstOrDefault()) is not { } monitor) return;
-        var dock = _dock is { } d && d.Monitor.Handle == monitor.Handle && !Island.Settings.DockAutoHide ? d.View.Thickness : 0;
         Popups.Close();
-        Show(new LaunchpadWindow(this, monitor, Backdrop.FromWallpaper(monitor), dock));
+        Show(new LaunchpadWindow(this, monitor, Backdrop.FromWallpaper(monitor), DockSpace(monitor)));
     }
 
     private void ApplySearchKey() => _searchKey.Set(Island.Settings.SearchKey switch { SearchKey.AltSpace => 1u, SearchKey.CtrlSpace => 2u, _ => 0u }, Island.Settings.SearchKey == SearchKey.Off ? 0u : 0x20u);
@@ -286,6 +305,8 @@ internal sealed class MacShell : IDisposable
         Popups.Dispose();
         _overlay?.Close();
         _searchKey.Dispose();
+        Widgets.Dispose();
+        Weather.Dispose();
         CloseAll();
         Safe.Run("Görev çubuğu", Taskbar.Dispose);
         Network.Dispose();

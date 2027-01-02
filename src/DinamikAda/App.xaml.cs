@@ -67,7 +67,7 @@ public partial class App : Application
         Log.Info($"Başladı, sürüm {typeof(App).Assembly.GetName().Version}, Windows {Environment.OSVersion.Version}");
 
         _controller = new IslandController(store);
-        _controller.OpenSettingsRequested += () => ShowSettings();
+        _controller.OpenSettingsRequested += ShowSettings;
         _controller.Start();
         Safe.Run("Bildirim alanı simgesi", CreateTray);
 
@@ -130,15 +130,16 @@ public partial class App : Application
         return true;
     }
 
-    private void ShowSettings()
+    private void ShowSettings(int section = -1)
     {
         if (_controller is null) return;
         if (_settingsWindow is null)
         {
-            _settingsWindow = new SettingsWindow(_controller);
+            _settingsWindow = new SettingsWindow(_controller, Math.Max(0, section));
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
         }
+        else if (section >= 0) _settingsWindow.Go(section);
 
         if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
         _settingsWindow.Activate();

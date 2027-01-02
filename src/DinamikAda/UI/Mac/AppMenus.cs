@@ -24,6 +24,7 @@ internal sealed class AppMenus(MacShell shell)
         new(Loc.T("Sistem Ayarları…", "System Settings…"), () => Shell.Open("ms-settings:")),
         new("Microsoft Store…", () => Shell.Open("ms-windows-store:")),
         new(Loc.T("Dinamik Ada Ayarları…", "Dynamic Island Settings…"), shell.OpenSettings),
+        new(Loc.T("Widget'ları Düzenle…", "Edit Widgets…"), shell.OpenWidgets),
         MenuEntry.Line,
         new(Loc.T("Son Kullanılan Öğeler", "Recent Items"), () => Shell.Open("shell:recent")),
         new(Loc.T("Çıkmaya Zorla…", "Force Quit…"), () => Shell.Open("taskmgr.exe")) { Shortcut = "⌃⇧Esc" },

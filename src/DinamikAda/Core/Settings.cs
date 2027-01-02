@@ -77,6 +77,13 @@ public sealed class Settings
     public bool MacLaunchpad { get; set; } = true;
     public List<string> LaunchpadHidden { get; set; } = [];
 
+    public bool MacWidgets { get; set; }
+
+    /// <summary>Boşsa (null) ilk açılışta örnek bir düzen kurulur.</summary>
+    public List<DesktopWidget>? Widgets { get; set; }
+    public double WidgetScale { get; set; } = 1;
+    public string WeatherCity { get; set; } = "";
+
     public bool MacDock { get; set; }
     public double DockSize { get; set; } = 52;
 
@@ -162,6 +169,19 @@ public sealed class Settings
         Roundness = Clamp(Roundness, 0.4, 1.6, 1);
         NotchExtra = Clamp(NotchExtra, 0, 100, 24);
         LaunchpadHidden = [.. (LaunchpadHidden ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(500)];
+        WidgetScale = Clamp(WidgetScale, 0.8, 1.4, 1);
+        WeatherCity ??= "";
+        if (Widgets is not null)
+        {
+            Widgets.RemoveAll(w => w is null || !Enum.IsDefined(w.Kind));
+            if (Widgets.Count > 40) Widgets.RemoveRange(40, Widgets.Count - 40);
+            foreach (var widget in Widgets)
+            {
+                if (!DesktopWidget.Sizes(widget.Kind).Contains(widget.Size)) widget.Size = DesktopWidget.Sizes(widget.Kind)[0];
+                (widget.Column, widget.Row, widget.Photo) = (Math.Clamp(widget.Column, 0, 60), Math.Clamp(widget.Row, 0, 60), widget.Photo ?? "");
+            }
+        }
+
         SearchKey = Valid(SearchKey, SearchKey.Off);
         MenuBarHeight = Clamp(MenuBarHeight, 28, 40, 32);
         DockSize = Clamp(DockSize, 32, 80, 52);

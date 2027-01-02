@@ -102,7 +102,7 @@ public sealed class IslandController : IDisposable
     /// <summary>Saat ve süre yazıları için saniyelik vuruş.</summary>
     public event Action? Second;
     public event Action<double[]>? Wave;
-    public event Action? OpenSettingsRequested;
+    public event Action<int>? OpenSettingsRequested;
 
     public void Start()
     {
@@ -147,7 +147,8 @@ public sealed class IslandController : IDisposable
 
     internal void EmitWave(double[] levels) => Wave?.Invoke(levels);
 
-    public void OpenSettings() => OpenSettingsRequested?.Invoke();
+    /// <param name="section">Açılacak bölüm. Verilmezse en son bakılan.</param>
+    public void OpenSettings(int section = -1) => OpenSettingsRequested?.Invoke(section);
 
     public (ActivityKind Primary, ActivityKind Secondary) Activity => Activities.Resolve(
         Media.State is not null, Media.State?.Playing == true, DateTime.UtcNow - Media.PausedAt, Timer.IsActive, Task is not null);
@@ -357,6 +358,7 @@ public sealed class IslandController : IDisposable
         CheckFullscreen();
         StayOnTop();
         if (_mac.IsActive) _mac.OnForeground();
+        _mac.Widgets.CheckDesktop();
     }
 
     private void StayOnTop()

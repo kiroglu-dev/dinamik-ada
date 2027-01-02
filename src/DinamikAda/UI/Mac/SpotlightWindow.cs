@@ -108,6 +108,7 @@ internal sealed class SearchEngine(MacShell shell)
             Setting("Erişilebilirlik", "Accessibility", "büyüteç,ekran okuyucu,magnifier", "\uE776", "easeofaccess"),
             Setting("Hakkında", "About", "sistem,bilgisayar,ram,işlemci", "\uE946", "about"),
             Action("Uygulama Ekranı", "Launchpad", "launchpad,uygulamalar,apps", "\uE71D", () => shell.OpenLaunchpad()),
+            Action("Widget'ları Düzenle", "Edit Widgets", "widget,masaüstü,desktop", "\uE74C", shell.OpenWidgets),
             Action("Ekranı Kilitle", "Lock Screen", "kilit,lock", "\uE72E", () => Desktop.LockWorkStation()),
             Action("Uyku", "Sleep", "suspend,uyut", "\uE708", () => Desktop.SetSuspendState(false, false, false)),
             Action(MacStyle.IsDark ? "Açık Görünüme Geç" : "Koyu Görünüme Geç", MacStyle.IsDark ? "Switch to Light Mode" : "Switch to Dark Mode", "tema,theme,dark,light,koyu,açık", "\uE793", () =>

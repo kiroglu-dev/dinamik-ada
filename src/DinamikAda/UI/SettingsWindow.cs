@@ -101,6 +101,12 @@ public sealed class SettingsWindow : Window
         ShowSection(sections[_section].Name, sections[_section].Build);
     }
 
+    public void Go(int section)
+    {
+        _section = section;
+        Build();
+    }
+
     private void ShowSection(string title, Action build)
     {
         Flush();
@@ -465,6 +471,42 @@ public sealed class SettingsWindow : Window
         Range(Loc.T("Simge boyu", "Icon size"), 32, 80, S.DockSize, 2, Pixels, (s, v) => s.DockSize = v);
         Range(Loc.T("Büyütme", "Magnification"), 1, 2, S.DockMagnify, 0.1, v => v <= 1 ? Loc.T("Kapalı", "Off") : v.ToString("0.0", Loc.Culture) + "x", (s, v) => s.DockMagnify = v);
         Toggle(Loc.T("Otomatik gizle", "Hide automatically"), Loc.T("Fareyi ekranın en altına götürünce açılır.", "Move the pointer to the bottom edge to bring it back."), S.DockAutoHide, (s, v) => s.DockAutoHide = v);
+        BuildWidgets();
+    }
+
+    private void BuildWidgets()
+    {
+        Header(Loc.T("Masaüstü widget'ları", "Desktop widgets"));
+        Toggle(Loc.T("Widget'ları göster", "Show widgets"),
+            Loc.T("Ana ekranın masaüstünde, pencerelerin altında durur. Sürükleyerek taşınır, sağ tıkla boyu değişir veya kaldırılır.",
+                "They sit on the main display's desktop, under your windows. Drag to move, right-click to resize or remove."),
+            S.MacWidgets, (s, v) => s.MacWidgets = v);
+        Row(Loc.T("Widget ekle veya kaldır", "Add or remove widgets"), Loc.T("Saat, takvim, hava durumu, pil, müzik, sistem ve fotoğraf.", "Clock, calendar, weather, battery, music, system and photo."),
+            Button(Loc.T("Galeriyi aç", "Open gallery"), () =>
+            {
+                WindowState = WindowState.Minimized; // Masaüstü görünsün.
+                _c.Mac.OpenWidgets();
+            }));
+        Range(Loc.T("Widget boyu", "Widget size"), 0.8, 1.4, S.WidgetScale, 0.05, v => Loc.Percent2(v), (s, v) => s.WidgetScale = v);
+        var city = new TextBox
+        {
+            Text = S.WeatherCity, FontSize = 13, Width = 180, Padding = new Thickness(10, 6, 10, 6), BorderThickness = new Thickness(0), MaxLength = 80,
+            Background = Brushes.Transparent, Foreground = Brushes.White, CaretBrush = Brushes.White, VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(city, Loc.T("Şehir", "City"));
+        void Save()
+        {
+            if (city.Text.Trim() != S.WeatherCity) Set(s => s.WeatherCity = city.Text.Trim());
+        }
+
+        city.LostKeyboardFocus += (_, _) => Save();
+        city.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) Save();
+        };
+        var frame = new Border { CornerRadius = new CornerRadius(8), Child = city };
+        frame.SetResourceReference(Border.BackgroundProperty, "Surface");
+        Row(Loc.T("Hava durumu şehri", "Weather city"), Loc.T("Yalnızca hava widget'ı açıkken, yazdığın şehir adı Open-Meteo.com'a sorulur. Konumun okunmaz.", "Only while the weather widget is on, the city you type is sent to Open-Meteo.com. Your location is not read."), frame);
     }
 
     private void BuildAbout()
@@ -512,6 +554,7 @@ public sealed class SettingsWindow : Window
         if (_section == 2) Build();
     }
 
+    internal const int MacSection = 5;
     private const int AgentSection = 4;
     private string _errors = "";
 

@@ -170,6 +170,28 @@ public static class Desktop
     public static void KeepUnder(nint hwnd, nint above) =>
         SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 
+    // Masaüstü katmanı
+
+    public static bool IsDesktop(nint hwnd) => hwnd != 0 && Native.ClassName(hwnd) is "Progman" or "WorkerW";
+
+    public static void SendToBottom(nint hwnd)
+    {
+        // Üstte olma özelliği kalkmadan en alta inemez.
+        SetWindowPos(hwnd, -2, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        SetWindowPos(hwnd, 1, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>Sırasını değiştirmeden taşır.</summary>
+    public static void Move(nint hwnd, int x, int y, int w, int h) => SetWindowPos(hwnd, 0, x, y, w, h, 4 | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+
+    /// <summary>"Masaüstünü göster" sırasında masaüstü bütün pencerelerin önüne geçer.</summary>
+    public static bool IsBehindDesktop(nint hwnd)
+    {
+        for (var i = 0; i < 1000 && (hwnd = GetWindow(hwnd, 3)) != 0; i++)
+            if (Native.IsWindowVisible(hwnd) && IsDesktop(hwnd)) return true;
+        return false;
+    }
+
     // Pencereler
 
     public static string Title(nint hwnd)

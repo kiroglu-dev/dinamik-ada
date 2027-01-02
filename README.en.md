@@ -39,7 +39,8 @@ Turn it on in **Settings > macOS look**. It is off by default.
 - **Control Center:** opens from the menu bar. Wi‑Fi and Bluetooth, dark mode, screen mirroring, brightness, sound and now playing. Focus and Sharing open the matching Windows settings page.
 - **Search:** opens from the magnifier in the menu bar or with a shortcut you pick in settings (Alt + Space, Ctrl + Space). It finds apps, files, Windows settings and commands, does calculations and searches the web. Files come from the Windows search index, and `Ctrl + Enter` opens the file's folder.
 - **Launchpad:** opens from the apps icon in the Dock. It shows every app alphabetically, full screen and page by page. Start typing to search, and use the wheel, a drag or the arrow keys to move around. Right-click an app to add it to the Dock or hide it.
-- **No overlaps:** only one of the island, menus, search and Launchpad is open at a time. When the island grows, menu items that would end up under it step aside and return afterwards.
+- **Desktop widgets:** clock, calendar, up next, weather, battery, music, system and photo. **Edit Widgets** in the system menu opens a gallery; click one to add it. Drag to move, right-click to resize or remove. They sit under your windows and stay visible when you show the desktop.
+- **No overlaps:** only one of the island, menus, search and Launchpad is open at a time. When the island grows, menu items that would end up under it step aside and return afterwards. Widgets are laid out in the free area between the menu bar and the Dock, and move by themselves when that area changes.
 - **Taskbar:** hidden while the Dock is on. It comes back when you turn the Dock off, quit the app, or if the app crashes. Use the arrow in the menu bar to reach the system tray. If it ever stays hidden, run `DinamikAda.exe --restore-taskbar`.
 
 The menus of Windows apps can't be read from outside, so the menus contain common commands (copy, save, print and so on) that are sent to the front app as shortcuts. For the frosted glass, a reduced picture of the screen is kept in memory only while a menu is open.
@@ -66,7 +67,7 @@ If the server has a calendar tool such as `list_events`, or a general listing to
 
 ## Privacy
 
-No accounts, telemetry or ads. The app only goes online to read the calendar and MCP servers you add. The clipboard list stays in memory and is gone when the app closes; only text you pin is saved, encrypted. Content marked private by password managers is never read. AI access is off until you connect an app, opens no network port, and never exposes your clipboard, files, calendar or notifications. Speaker output is analyzed only while music plays and is never recorded. The camera runs only while the mirror tab is open. The calendar link, MCP addresses and keys are encrypted on disk.
+No accounts, telemetry or ads. The app only goes online to read the calendar and MCP servers you add, and the weather for the city you type. Weather data comes from [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0); your location is not read. The clipboard list stays in memory and is gone when the app closes; only text you pin is saved, encrypted. Content marked private by password managers is never read. AI access is off until you connect an app, opens no network port, and never exposes your clipboard, files, calendar or notifications. Speaker output is analyzed only while music plays and is never recorded. The camera runs only while the mirror tab is open. The calendar link, MCP addresses and keys are encrypted on disk.
 
 ## Known limits
 

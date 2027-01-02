@@ -296,6 +296,82 @@ public class MacTests
     }
 
     [Fact]
+    public void Widget_grid_starts_at_the_right_and_stays_inside()
+    {
+        var grid = new WidgetGrid(1280, 640);
+        Assert.Equal((7, 3), (grid.Columns, grid.Rows));
+        var first = grid.Bounds(new WidgetGrid.Spot(0, 0, 1, 1));
+        Assert.Equal(1280 - WidgetGrid.Margin, first.Right);
+        var last = grid.Bounds(new WidgetGrid.Spot(5, 1, 2, 2));
+        Assert.True(last.Left >= WidgetGrid.Margin && last.Bottom <= 640 - WidgetGrid.Margin);
+        Assert.Equal((0, 0), (new WidgetGrid(50, 50).Columns, new WidgetGrid(50, 50).Rows));
+    }
+
+    [Fact]
+    public void Widgets_never_overlap_when_the_screen_shrinks()
+    {
+        var widgets = DesktopWidget.Defaults();
+        widgets.Add(new DesktopWidget { Kind = WidgetKind.Month, Size = WidgetSize.Large, Column = 8, Row = 4 });
+        widgets.Add(new DesktopWidget { Kind = WidgetKind.Battery }); // Saatle aynı yerde.
+        foreach (var (w, h) in new[] { (1920, 1000), (1280, 640), (700, 560), (380, 400), (100, 100) })
+        {
+            var grid = new WidgetGrid(w, h);
+            var spots = grid.Arrange(widgets).Where(s => s is not null).Select(s => s!.Value).ToList();
+            foreach (var spot in spots) Assert.True(spot.Column >= 0 && spot.Row >= 0 && spot.Column + spot.Width <= grid.Columns && spot.Row + spot.Height <= grid.Rows);
+            for (var i = 0; i < spots.Count; i++) Assert.DoesNotContain(spots.Skip(i + 1), s => s.Overlaps(spots[i]));
+            if (w >= 1280) Assert.Equal(widgets.Count, spots.Count);
+        }
+
+        Assert.Equal(8, widgets[4].Column); // Kayıtlı yer değişmez.
+    }
+
+    [Fact]
+    public void Dropped_widget_goes_to_the_nearest_free_spot()
+    {
+        var grid = new WidgetGrid(1280, 640);
+        var taken = new[] { new WidgetGrid.Spot(0, 0, 1, 1) };
+        var corner = grid.Bounds(taken[0]).TopLeft;
+        var spot = grid.Nearest(new System.Windows.Point(corner.X - 20, corner.Y + 5), 1, 1, taken)!.Value;
+        Assert.Equal((1, 0), (spot.Column, spot.Row));
+        Assert.Null(new WidgetGrid(200, 200).Nearest(corner, 1, 1, taken));
+    }
+
+    [Fact]
+    public void Broken_widget_settings_are_repaired()
+    {
+        var settings = new Settings { Widgets = [new() { Kind = (WidgetKind)99 }, new() { Kind = WidgetKind.Media, Size = WidgetSize.Large, Column = -4, Photo = null! }], WidgetScale = 9, WeatherCity = null! };
+        settings.Normalize();
+        var widget = Assert.Single(settings.Widgets!);
+        Assert.Equal((WidgetSize.Medium, 0, ""), (widget.Size, widget.Column, widget.Photo));
+        Assert.Equal((1.4, ""), (settings.WidgetScale, settings.WeatherCity));
+    }
+
+    [Fact]
+    public void Weather_reads_the_next_hours()
+    {
+        var times = string.Join(",", Enumerable.Range(0, 48).Select(i => $"\"{new DateTime(2027, 1, 2).AddHours(i):yyyy-MM-ddTHH:mm}\""));
+        string Repeat(string value) => string.Join(",", Enumerable.Repeat(value, 48));
+        var report = WeatherReport.Parse("{\"current\":{\"time\":\"2027-01-02T22:45\",\"temperature_2m\":-0.3,\"weather_code\":80,\"is_day\":0},\"hourly\":{\"time\":[" + times + "],\"temperature_2m\":[" + Repeat("2.5") + "],\"weather_code\":[" + Repeat("3")
+            + "],\"is_day\":[" + Repeat("0") + "]},\"daily\":{\"temperature_2m_max\":[4.2,3.9],\"temperature_2m_min\":[0.9,1.7]}}");
+        Assert.Equal((Sky.Rain, false, 4.2, 0.9), (report.Sky, report.Day, report.High, report.Low));
+        Assert.Equal(6, report.Hours.Count);
+        Assert.Equal(new DateTime(2027, 1, 2, 23, 0, 0), report.Hours[0].Time);
+        Assert.Equal("0°", WeatherReport.Degrees(report.Temperature, true));
+        Assert.Equal("-10°", WeatherReport.Degrees(-10.2, true));
+        Assert.Equal("32°", WeatherReport.Degrees(0, false));
+    }
+
+    [Theory]
+    [InlineData(0, Sky.Clear)]
+    [InlineData(48, Sky.Fog)]
+    [InlineData(61, Sky.Rain)]
+    [InlineData(75, Sky.Snow)]
+    [InlineData(82, Sky.Rain)]
+    [InlineData(86, Sky.Snow)]
+    [InlineData(99, Sky.Storm)]
+    public void Weather_codes_map_to_a_sky(int code, Sky sky) => Assert.Equal(sky, WeatherReport.SkyOf(code));
+
+    [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {
         var pixels = Fill(20, 20, (x, y) => (byte)(x is >= 4 and < 14 && y is >= 6 and < 16 ? 255 : 0));

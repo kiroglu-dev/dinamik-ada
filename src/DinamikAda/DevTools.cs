@@ -15,7 +15,7 @@ namespace DinamikAda;
 
 /// <summary>
 /// Geliştirici araçları. Gerçek ayarlara dokunmaz, örnek verilerle çalışır.
-/// --shots KLASÖR: bütün tasarımların ve sekmelerin resmini çizer (README görselleri de böyle üretilir).
+/// --shots KLASÖR [island|mac]: bütün tasarımların ve sekmelerin resmini çizer (README görselleri de böyle üretilir). İki yarısı aynı anda ayrı ayrı çalıştırılabilir.
 /// --bench SANİYE RAPOR [software] [motion]: ses dalgası (motion ile açılıp kapanma) sırasında yükü ölçer.
 /// --load SANİYE RAPOR: gerçek servislerle çalışır, özellikleri sırayla açıp her birinin yükünü ölçer.
 /// --stress SANİYE RAPOR: adayı hızla rastgele durumlara sokar, hata ve kaynak sızıntısı arar.
@@ -35,7 +35,8 @@ internal static class DevTools
             try
             {
                 Directory.CreateDirectory(AppPaths.Root);
-                Shots(args[1]);
+                if (!args.Contains("mac")) IslandShots(args[1]);
+                if (!args.Contains("island")) MacShots(args[1]);
             }
             catch (Exception e)
             {
@@ -114,7 +115,7 @@ internal static class DevTools
 
     // Ekran görüntüleri
 
-    private static void Shots(string folder)
+    private static void IslandShots(string folder)
     {
         Directory.CreateDirectory(folder);
         foreach (var mode in Enum.GetValues<IslandMode>())
@@ -187,6 +188,10 @@ internal static class DevTools
             Shot(s => s.Mode = IslandMode.Notch, (_, _) => { }), Shot(s => (s.Mode, s.NotchExtra) = (IslandMode.Notch, 100), (c, _) => c.Media.Inject(Song())),
             Shot(s => (s.Mode, s.NotchExtra, s.Roundness) = (IslandMode.Notch, 100, 1.6), (c, _) => c.Show(new Hud(HudKind.Notification, "n", "En geniş bildirim") { Subtitle = "Pencereye sığmalı", Trailing = "Deneme", Glyph = "\uE8BD" })));
 
+    }
+
+    private static void MacShots(string folder)
+    {
         foreach (var dark in new[] { true, false })
         {
             MacStyle.ForceDark = dark;
@@ -199,6 +204,13 @@ internal static class DevTools
             Save(folder, dark ? "search-dark" : "search-light", SearchShot("da", @"C:\Ornek\Dava dosyası.docx", @"C:\Ornek\Danışman listesi.xlsx"), SearchShot("(1.250,5 + 200) * %20"));
         }
 
+        foreach (var dark in new[] { true, false })
+        {
+            MacStyle.ForceDark = dark;
+            Save(folder, dark ? "widgets-dark" : "widgets-light", WidgetShot());
+        }
+
+        MacStyle.ForceDark = true;
         Save(folder, "launchpad", LaunchpadShot(1440, 810, ""), LaunchpadShot(1024, 640, "ha"));
         MacStyle.ForceDark = null;
         for (var i = 0; i < 7; i++) SettingsShot(folder, i);
@@ -307,6 +319,54 @@ internal static class DevTools
         return Bitmap(visual, 760, 560, ShotScale);
     }
 
+    private static BitmapSource WidgetShot()
+    {
+        var controller = Demo();
+        var shell = controller.Mac;
+        controller.Power.Apply(true, false, 84);
+        controller.Media.Inject(Song());
+        var today = DateTime.Today;
+        controller.Calendar.Inject([
+            new CalendarEvent("Ekip toplantısı", DateTime.Now.AddHours(1), DateTime.Now.AddHours(2), false, ""),
+            new CalendarEvent("Öğle yemeği", today.AddDays(1).AddHours(12.5), today.AddDays(1).AddHours(13.5), false, ""),
+            new CalendarEvent("Diş hekimi", today.AddDays(3).AddHours(16), today.AddDays(3).AddHours(17), false, ""),
+            new CalendarEvent("Tatil", today.AddDays(5), today.AddDays(6), true, ""),
+        ]);
+        var skies = new[] { Sky.Clear, Sky.Partly, Sky.Rain, Sky.Snow, Sky.Storm, Sky.Fog };
+        shell.Weather.Inject("Ankara", new WeatherReport(18.4, Sky.Partly, true, 21, 9, [.. skies.Select((sky, i) => new WeatherHour(today.AddHours(14 + i), 18 - i, sky, i != 1))]));
+        var widgets = new DesktopWidget[]
+        {
+            new() { Kind = WidgetKind.Clock }, new() { Kind = WidgetKind.Month, Column = 1 }, new() { Kind = WidgetKind.Battery, Column = 2 }, new() { Kind = WidgetKind.Weather, Column = 3 },
+            new() { Kind = WidgetKind.Media, Size = WidgetSize.Medium, Row = 1 }, new() { Kind = WidgetKind.System, Size = WidgetSize.Medium, Row = 2 },
+            new() { Kind = WidgetKind.Agenda, Size = WidgetSize.Medium, Row = 1, Column = 2 }, new() { Kind = WidgetKind.Weather, Size = WidgetSize.Medium, Row = 2, Column = 2 },
+            new() { Kind = WidgetKind.Month, Size = WidgetSize.Large, Row = 0, Column = 4 }, new() { Kind = WidgetKind.Photo, Size = WidgetSize.Small, Row = 2, Column = 4 }, new() { Kind = WidgetKind.Agenda, Size = WidgetSize.Large, Row = 0, Column = 6 },
+        };
+        const int width = 1410, height = 570;
+        var monitor = new MonitorInfo(-1, 0, 0, width, height, true, 1);
+        var wall = MacStyle.IsDark ? new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x6B), Color.FromRgb(0xB0, 0x4A, 0x9A), 35) : new LinearGradientBrush(Color.FromRgb(0xCF, 0xE6, 0xFF), Color.FromRgb(0xFF, 0xD9, 0xC4), 35);
+        var backdrop = Backdrop.FromBrush(monitor, wall);
+        var grid = new WidgetGrid(width, height);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(wall, null, new Rect(0, 0, width, height));
+            foreach (var widget in widgets)
+            {
+                var bounds = grid.Bounds(WidgetGrid.Of(widget));
+                var window = new WidgetWindow(shell.Widgets, widget, 1);
+                (window.View as SystemWidget)?.Inject(0.23, 0.61, 0.78);
+                window.Glass(backdrop.Brush(bounds));
+                bounds.Inflate(WidgetWindow.Edge, WidgetWindow.Edge);
+                (window.Root.Width, window.Root.Height) = (bounds.Width, bounds.Height);
+                Settle(window.Root);
+                dc.DrawImage(Bitmap(window.Root, bounds.Width, bounds.Height, ShotScale), bounds);
+            }
+        }
+
+        controller.Dispose();
+        return Bitmap(visual, width, height, ShotScale);
+    }
+
     private static BitmapSource LaunchpadShot(int width, int height, string query)
     {
         var controller = Demo();
@@ -405,6 +465,36 @@ internal static class DevTools
             controller.Mac.CloseSurfaces();
         }));
         steps.Add(("launchpad-closed", () => { if (controller.Mac.Bars.Any(b => b.Visibility != Visibility.Visible) && controller.FullscreenMonitor == 0) Log.Error("Menü çubuğu geri gelmedi"); }));
+        steps.Add(("widgets-on", () => controller.Store.Update(s => (s.MacWidgets, s.WeatherCity) = (true, "Berlin"))));
+        steps.Add(("widgets-gallery", controller.Mac.OpenWidgets));
+        steps.Add(("widgets-add", () => controller.Mac.Widgets.Add(WidgetKind.Weather, WidgetSize.Medium)));
+        steps.Add(("widgets-wait", () => { }));
+        steps.Add(("widgets-wait2", () => { }));
+        steps.Add(("widgets-size", () => controller.Store.Update(s => s.Widgets![1].Size = WidgetSize.Large)));
+        steps.Add(("widgets-sized", () =>
+        {
+            Log.Info($"Widget: {controller.Mac.Widgets.Windows.Count} pencere, galeri {controller.Mac.Overlay?.GetType().Name ?? "kapalı"}, hava {controller.Mac.Weather.City} {controller.Mac.Weather.Report?.Temperature} {controller.Mac.Weather.Error}");
+            controller.Mac.CloseSurfaces();
+        }));
+        steps.Add(("widgets-below", () =>
+        {
+            if (controller.Mac.Widgets.Windows.Any(w => w.Raised)) Log.Error("Galeri kapanınca widget'lar alta inmedi");
+            if (controller.Mac.Widgets.Windows.Any(w => Desktop.IsBehindDesktop(w.Handle))) Log.Error("Widget masaüstünün arkasında kaldı");
+            Desktop.Send(0x5B, 'D');
+        }));
+        foreach (var i in new[] { 1, 2, 3 }) steps.Add(("widgets-desktop" + i, () => { }));
+        steps.Add(("widgets-restore", () =>
+        {
+            Log.Info($"Masaüstü gösterilirken öne çıkan: {controller.Mac.Widgets.Windows.Count(w => w.Raised)}, arkada kalan: {controller.Mac.Widgets.Windows.Count(w => Desktop.IsBehindDesktop(w.Handle))}, öndeki: {Native.ClassName(Native.GetForegroundWindow())}");
+            Desktop.Send(0x5B, 'D');
+        }));
+        foreach (var i in new[] { 1, 2, 3 }) steps.Add(("widgets-back" + i, () => { }));
+        steps.Add(("widgets-off", () =>
+        {
+            Log.Info($"Geri dönünce önde kalan: {controller.Mac.Widgets.Windows.Count(w => w.Raised)}");
+            controller.Store.Update(s => s.MacWidgets = false);
+            if (controller.Mac.Widgets.IsActive) Log.Error("Widget'lar kapanmadı");
+        }));
         if (only.Length > 0) steps.RemoveAll(s => !only.Any(s.Name.StartsWith));
         // Kullanıcı araya girip menüyü kapattıysa tuş başka uygulamaya gitmesin.
         void Press(params ushort[] keys)
