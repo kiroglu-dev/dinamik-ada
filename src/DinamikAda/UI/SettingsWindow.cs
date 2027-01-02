@@ -429,6 +429,12 @@ public sealed class SettingsWindow : Window
     {
         Note(Loc.T("Masaüstünü macOS gibi gösterir. Her parça ayrı açılıp kapanır, kapatınca Windows eski haline döner.",
             "Makes the desktop look like macOS. Each part can be turned on separately, and Windows goes back to normal when you turn it off."));
+        Row(Loc.T("Kurulum ekranı", "Setup screen"), Loc.T("Parçaları tek yerden, önizlemeyle seç.", "Choose the parts in one place, with a preview."),
+            Button(Loc.T("Aç", "Open"), () =>
+            {
+                Close(); // Seçimler değişince bu sayfa eski kalırdı.
+                _c.OpenSetup();
+            }));
         Header(Loc.T("Menü çubuğu", "Menu bar"));
         Toggle(Loc.T("Menü çubuğunu göster", "Show the menu bar"),
             Loc.T("Bütün ekranların üstünde durur. Ada, MacBook çentiği olur. Menülerdeki komutlar öndeki uygulamaya kısayol olarak gönderilir.",

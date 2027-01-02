@@ -32,7 +32,9 @@ Five shapes: **Island** (floating capsule), **Notch** (MacBook style), **Drop** 
 
 ![macOS look](docs/mac-desktop.png)
 
-Turn it on in **Settings > macOS look**. It is off by default.
+A setup screen opens on first launch: **Full macOS**, **Island only**, or just the parts you pick. Each part can be turned on or off later in **Settings > macOS look**, and Windows goes back to normal when you turn it off.
+
+![Setup screen](docs/setup.png)
 
 - **Menu bar:** the system menu, the front app's name and its menus on the left; battery, network, search and the clock on the right. The island becomes a MacBook notch, the text color follows the wallpaper, and maximized windows start below the bar.
 - **Dock:** starts with the apps pinned to your taskbar. It has magnification, running dots, drag to reorder, right-click menus, Downloads and Trash, and sits on the main display.
@@ -40,6 +42,7 @@ Turn it on in **Settings > macOS look**. It is off by default.
 - **Search:** opens from the magnifier in the menu bar or with a shortcut you pick in settings (Alt + Space, Ctrl + Space). It finds apps, files, Windows settings and commands, does calculations and searches the web. Files come from the Windows search index, and `Ctrl + Enter` opens the file's folder.
 - **Launchpad:** opens from the apps icon in the Dock. It shows every app alphabetically, full screen and page by page. Start typing to search, and use the wheel, a drag or the arrow keys to move around. Right-click an app to add it to the Dock or hide it.
 - **Desktop widgets:** clock, calendar, up next, weather, battery, music, system and photo. **Edit Widgets** in the system menu opens a gallery; click one to add it. Drag to move, right-click to resize or remove. They sit under your windows and stay visible when you show the desktop.
+  ![Desktop widgets](docs/widgets.png)
 - **No overlaps:** only one of the island, menus, search and Launchpad is open at a time. When the island grows, menu items that would end up under it step aside and return afterwards. Widgets are laid out in the free area between the menu bar and the Dock, and move by themselves when that area changes.
 - **Taskbar:** hidden while the Dock is on. It comes back when you turn the Dock off, quit the app, or if the app crashes. Use the arrow in the menu bar to reach the system tray. If it ever stays hidden, run `DinamikAda.exe --restore-taskbar`.
 

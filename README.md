@@ -41,7 +41,9 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 
 ![macOS görünümü](docs/mac-desktop.png)
 
-**Ayarlar > macOS görünümü** ile açılır, varsayılan olarak kapalıdır.
+İlk açılışta kurulum ekranı gelir: **Tam macOS**, **Yalnızca ada** veya kendi seçtiğin parçalar. Sonradan **Ayarlar > macOS görünümü** ile her parça ayrı ayrı açılıp kapanır. Kapatınca Windows eski haline döner.
+
+![Kurulum ekranı](docs/setup.png)
 
 - **Menü çubuğu:** solda sistem menüsü, öndeki uygulamanın adı ve menüleri; sağda pil, ağ, arama ve saat. Ada, MacBook'taki gibi çentik olur. Yazı rengi duvar kâğıdına göre değişir. Ekranı kaplatılan pencereler çubuğun altında başlar.
 - **Dock:** görev çubuğuna sabitlediğin uygulamalarla başlar. Büyütme, açık uygulama noktaları, sürükleyerek sıralama, sağ tık menüleri, İndirilenler ve Çöp Sepeti vardır. Ana ekranda durur.
@@ -49,6 +51,7 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 - **Arama:** menü çubuğundaki büyüteçle veya ayarlardan seçeceğin kısayolla (Alt + Boşluk, Ctrl + Boşluk) açılır. Uygulamaları, dosyaları, Windows ayarlarını ve komutları bulur, hesap yapar, web'de arar. Dosyalar Windows'un arama dizininden gelir, `Ctrl + Enter` dosyanın klasörünü açar.
 - **Uygulama ekranı:** Dock'taki uygulamalar simgesiyle açılır. Bütün uygulamaları alfabetik sırayla, tam ekranda sayfa sayfa gösterir. Yazmaya başlayınca arar; tekerlek, sürükleme veya ok tuşlarıyla gezilir. Sağ tık menüsünden Dock'a eklenir veya gizlenir.
 - **Masaüstü widget'ları:** saat, takvim, yaklaşan etkinlikler, hava durumu, pil, müzik, sistem ve fotoğraf. Sistem menüsündeki **Widget'ları Düzenle** ile galeri açılır, tıklayınca eklenir. Sürükleyerek taşınır, sağ tıkla boyu değişir veya kaldırılır. Pencerelerin altında durur, masaüstünü gösterince görünür kalır.
+  ![Masaüstü widget'ları](docs/widgets.png)
 - **Çakışma yok:** ada, menüler, arama ve uygulama ekranından aynı anda yalnızca biri açık durur. Ada büyüyünce altına girecek menü öğeleri çekilir, küçülünce geri gelir. Widget'lar menü çubuğu ile Dock arasındaki boş alana dizilir; alan değişince kendiliğinden yer değiştirir.
 - **Görev çubuğu:** Dock açıkken gizlenir. Dock kapanınca, uygulamadan çıkınca veya uygulama çökünce kendiliğinden geri gelir. Bildirim alanı simgelerine menü çubuğundaki oktan ulaşılır. Yine de geri gelmezse `DinamikAda.exe --restore-taskbar` komutu onu geri getirir.
 

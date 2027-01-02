@@ -214,6 +214,9 @@ internal static class DevTools
         Save(folder, "launchpad", LaunchpadShot(1440, 810, ""), LaunchpadShot(1024, 640, "ha"));
         MacStyle.ForceDark = null;
         for (var i = 0; i < 7; i++) SettingsShot(folder, i);
+        SetupShot(folder, "setup-full", MacSetup.Full);
+        SetupShot(folder, "setup-custom", new MacSetup(true, false, false, true, false));
+        SetupShot(folder, "setup-island", MacSetup.IslandOnly);
     }
 
     // macOS görünümü
@@ -495,6 +498,24 @@ internal static class DevTools
             controller.Store.Update(s => s.MacWidgets = false);
             if (controller.Mac.Widgets.IsActive) Log.Error("Widget'lar kapanmadı");
         }));
+        SetupWindow? setup = null;
+        steps.Add(("setup-open", () =>
+        {
+            setup = new SetupWindow(controller) { ShowActivated = false };
+            setup.Show();
+        }));
+        steps.Add(("setup-full", () =>
+        {
+            setup!.Finish(); // "Kur" düğmesinin yaptığı iş.
+            if (MacSetup.From(controller.Settings) != MacSetup.Full) Log.Error("Kurulum seçimleri uygulanmadı");
+        }));
+        steps.Add(("setup-all", () => { }));
+        steps.Add(("setup-off", () =>
+        {
+            if (!controller.Mac.Widgets.IsActive || !controller.Mac.IsActive) Log.Error("Tam kurulum bütün parçaları açmadı");
+            controller.Store.Update(MacSetup.IslandOnly.ApplyTo);
+            if (controller.Mac.Widgets.IsActive || controller.Mac.IsActive) Log.Error("Kapatınca macOS parçaları kaldı");
+        }));
         if (only.Length > 0) steps.RemoveAll(s => !only.Any(s.Name.StartsWith));
         // Kullanıcı araya girip menüyü kapattıysa tuş başka uygulamaya gitmesin.
         void Press(params ushort[] keys)
@@ -503,11 +524,12 @@ internal static class DevTools
         }
 
         var step = 0;
+        var screen = controller.Mac.Bars[0].Monitor;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         timer.Tick += (_, _) => Safe.Run("macOS denemesi", () =>
         {
             timer.Interval = TimeSpan.FromMilliseconds(450);
-            if (step > 0) ScreenShot(steps[step - 1].Name.StartsWith("dock") || steps[step - 1].Name.StartsWith("launchpad") ? dock.Monitor : controller.Mac.Bars[0].Monitor, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
+            if (step > 0) ScreenShot(steps[step - 1].Name.StartsWith("dock") || steps[step - 1].Name.StartsWith("launchpad") ? dock.Monitor : screen, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
             if (step < steps.Count)
             {
                 steps[step++].Run();
@@ -602,10 +624,23 @@ internal static class DevTools
         var connection = new McpConnection { Name = "Panelim", AddressSecret = Secret.Protect("https://example.com/mcp") };
         controller.Settings.Connections.Add(connection);
         controller.Connections.Inject(new ConnectionState(connection) { CalendarTool = new("list_events", "Takvim", "", true, false, []) });
-        var window = new SettingsWindow(controller, section) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Height = 900 };
+        WindowShot(folder, $"settings-{section}", controller, new SettingsWindow(controller, section) { Height = 900 });
+    }
+
+    private static void SetupShot(string folder, string name, MacSetup setup)
+    {
+        var controller = Demo();
+        var window = new SetupWindow(controller);
+        window.Choose(setup);
+        WindowShot(folder, name, controller, window);
+    }
+
+    private static void WindowShot(string folder, string name, IslandController controller, Window window)
+    {
+        (window.ShowActivated, window.ShowInTaskbar, window.WindowStartupLocation, window.Left, window.Top) = (false, false, WindowStartupLocation.Manual, -20000, -20000);
         window.Show();
         var content = (FrameworkElement)window.Content;
-        Settle(null);
+        for (var i = 0; i < 3; i++) Settle(null);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
@@ -614,7 +649,7 @@ internal static class DevTools
             dc.DrawImage(Bitmap(content, box.Width, box.Height, 1.5), box);
         }
 
-        Write(folder, $"settings-{section}", Bitmap(visual, content.ActualWidth, content.ActualHeight, 1.5));
+        Write(folder, name, Bitmap(visual, content.ActualWidth, content.ActualHeight, 1.5));
         window.Close();
         controller.Dispose();
     }
@@ -811,7 +846,7 @@ internal static class DevTools
         {
             if (controller.Windows.Count == 0) return;
             var window = controller.Windows[random.Next(controller.Windows.Count)];
-            switch (random.Next(19))
+            switch (random.Next(21))
             {
                 case 0: controller.Show(Volume() with { Level = random.NextDouble() }); break;
                 case 1: controller.Show(new Hud((HudKind)random.Next(7), "k" + random.Next(4), "Deneme") { Subtitle = "Uzun bir açıklama metni", Duration = TimeSpan.FromMilliseconds(300) }); break;
@@ -834,6 +869,17 @@ internal static class DevTools
                         s.NotchExtra = random.Next(101);
                         s.AgentEnabled = random.Next(2) == 0;
                         s.ClipboardEnabled = random.Next(8) != 0;
+                    });
+                    break;
+                case 19 or 20:
+                    store.Update(s =>
+                    {
+                        s.MacWidgets = random.Next(5) != 0;
+                        s.WidgetScale = random.Next(6) == 0 ? 0.8 + random.NextDouble() * 0.6 : s.WidgetScale;
+                        var kind = (WidgetKind)random.Next(8);
+                        var sizes = DesktopWidget.Sizes(kind);
+                        (s.Widgets ??= []).Add(new DesktopWidget { Kind = kind, Size = sizes[random.Next(sizes.Length)], Column = random.Next(9), Row = random.Next(5) });
+                        while (s.Widgets.Count > 8) s.Widgets.RemoveAt(random.Next(s.Widgets.Count));
                     });
                     break;
                 case 14: controller.SetTask("Claude", random.Next(3) == 0 ? null : DemoTask() with { Progress = random.Next(2) == 0 ? null : random.NextDouble() }); break;

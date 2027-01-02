@@ -18,6 +18,7 @@ public partial class App : Application
     private RegisteredWaitHandle? _signalWait;
     private IslandController? _controller;
     private SettingsWindow? _settingsWindow;
+    private SetupWindow? _setupWindow;
     private Forms.NotifyIcon? _tray;
     private bool _ending;
 
@@ -68,15 +69,29 @@ public partial class App : Application
 
         _controller = new IslandController(store);
         _controller.OpenSettingsRequested += ShowSettings;
+        _controller.OpenSetupRequested += ShowSetup;
         _controller.Start();
         Safe.Run("Bildirim alanı simgesi", CreateTray);
 
         // Yerel (WPF/sürücü) çökmelerinde Windows uygulamayı yeniden açar: 8 = yeniden başlatmada açma.
         _ = Native.RegisterApplicationRestart("--restarted", 8);
 
-        if (store.Current.FirstRunDone) return;
-        store.Update(s => s.FirstRunDone = true);
-        ShowSettings();
+        if (!store.Current.FirstRunDone) ShowSetup();
+    }
+
+    private void ShowSetup()
+    {
+        if (_controller is null) return;
+        if (_setupWindow is null)
+        {
+            _setupWindow = new SetupWindow(_controller);
+            _setupWindow.Closed += (_, _) => _setupWindow = null;
+            _setupWindow.Show();
+            // Kapatılsa da bir daha kendiliğinden açılmaz, ayarlardan açılabilir.
+            if (!_controller.Settings.FirstRunDone) _controller.Store.Update(s => s.FirstRunDone = true);
+        }
+
+        _setupWindow.Activate();
     }
 
     protected override void OnExit(ExitEventArgs e)

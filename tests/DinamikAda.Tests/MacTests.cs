@@ -372,6 +372,31 @@ public class MacTests
     public void Weather_codes_map_to_a_sky(int code, Sky sky) => Assert.Equal(sky, WeatherReport.SkyOf(code));
 
     [Fact]
+    public void Setup_turns_everything_on_and_back_off()
+    {
+        var settings = new Settings { Mode = IslandMode.Card };
+        Assert.Equal(MacSetup.IslandOnly, MacSetup.From(settings)); // Yeni kurulumda hiçbir parça açık sayılmaz.
+        MacSetup.Full.ApplyTo(settings);
+        Assert.Equal(MacSetup.Full, MacSetup.From(settings));
+        Assert.Equal((IslandMode.Notch, SearchKey.AltSpace, true), (settings.Mode, settings.SearchKey, settings.FirstRunDone));
+        MacSetup.IslandOnly.ApplyTo(settings);
+        Assert.Equal(MacSetup.IslandOnly, MacSetup.From(settings));
+        Assert.Equal((IslandMode.Card, SearchKey.Off), (settings.Mode, settings.SearchKey));
+    }
+
+    [Fact]
+    public void Setup_keeps_choices_made_in_settings()
+    {
+        var settings = new Settings { MacSearch = true, SearchKey = SearchKey.CtrlSpace, MacDock = true };
+        settings.SetMenuBar(true);
+        MacSetup.From(settings).ApplyTo(settings);
+        Assert.Equal(SearchKey.CtrlSpace, settings.SearchKey);
+        settings.SearchKey = SearchKey.Off; // Kısayol bilerek kapatılmış, büyüteç duruyor.
+        MacSetup.From(settings).ApplyTo(settings);
+        Assert.Equal((true, SearchKey.Off), (settings.MacSearch, settings.SearchKey));
+    }
+
+    [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {
         var pixels = Fill(20, 20, (x, y) => (byte)(x is >= 4 and < 14 && y is >= 6 and < 16 ? 255 : 0));

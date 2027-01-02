@@ -147,6 +147,9 @@ public sealed class IslandController : IDisposable
 
     internal void EmitWave(double[] levels) => Wave?.Invoke(levels);
 
+    public event Action? OpenSetupRequested;
+    public void OpenSetup() => OpenSetupRequested?.Invoke();
+
     /// <param name="section">Açılacak bölüm. Verilmezse en son bakılan.</param>
     public void OpenSettings(int section = -1) => OpenSettingsRequested?.Invoke(section);
 
