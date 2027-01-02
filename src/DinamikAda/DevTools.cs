@@ -198,6 +198,19 @@ internal static class DevTools
             Save(folder, dark ? "mac-dark" : "mac-light", MacShot(dark));
         }
 
+        Save(folder, "bar", [.. new[] { true, false }.SelectMany(dark => new Action<Settings>[]
+        {
+            s => { },
+            s => s.Bar.Use(BarStyle.Glass),
+            s => s.Bar.Use(BarStyle.Black),
+            s => { s.Bar.Use(BarStyle.Island); s.Theme = IslandTheme.Graphite; },
+            s => { s.Bar.Use(BarStyle.Island); s.Theme = IslandTheme.Light; },
+            s => { s.Bar.Tint = 0.5; s.Bar.Line = true; s.Bar.InkShadow = true; s.Bar.Scale = 1.25; s.MenuBarHeight = 40; s.NotchOffset = 0; },
+            s => (s.Bar.Tone, s.Bar.Tint) = (BarTone.Light, 0.15),
+            s => (s.Bar.Tone, s.Bar.Tint) = (BarTone.Accent, 0.6),
+            s => { (s.MenuBarHeight, s.NotchOffset, s.NotchFlare, s.Opacity) = (28, 6, 0, 0.4); (s.Bar.Menus, s.Bar.Search, s.Bar.Weekday, s.Bar.Seconds, s.Bar.Scale) = (false, false, false, true, 0.85); },
+        }.Select(change => BarShot(dark, change)))]);
+
         foreach (var dark in new[] { true, false })
         {
             MacStyle.ForceDark = dark;
@@ -213,7 +226,7 @@ internal static class DevTools
         MacStyle.ForceDark = true;
         Save(folder, "launchpad", LaunchpadShot(1440, 810, ""), LaunchpadShot(1024, 640, "ha"));
         MacStyle.ForceDark = null;
-        for (var i = 0; i < 7; i++) SettingsShot(folder, i);
+        for (var i = 0; i < 8; i++) SettingsShot(folder, i);
         SetupShot(folder, "setup-full", MacSetup.Full);
         SetupShot(folder, "setup-custom", new MacSetup(true, false, false, true, false));
         SetupShot(folder, "setup-island", MacSetup.IslandOnly);
@@ -222,6 +235,46 @@ internal static class DevTools
     // macOS görünümü
 
     private static readonly MonitorInfo DemoMonitor = new(-1, 0, 0, 1440, 810, true, 1);
+
+    /// <summary>Üst bar ve çentik, farklı ayarlarla.</summary>
+    private static BitmapSource BarShot(bool dark, Action<Settings> change)
+    {
+        var controller = Demo(s =>
+        {
+            s.SetMenuBar(true);
+            change(s);
+        });
+        controller.Power.Apply(true, false, 84);
+        controller.Media.Inject(Song());
+        var shell = controller.Mac;
+        shell.Network.Inject(NetworkKind.Wifi, "Ev", 3);
+        shell.ActiveApp.Inject(new AppInfo("explorer", Loc.T("Dosya Gezgini", "File Explorer"), @"C:\Windows\explorer.exe", false), 0);
+        Brush wall = dark
+            ? new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x6B), Color.FromRgb(0xB0, 0x4A, 0x9A), 35)
+            : new LinearGradientBrush(Color.FromRgb(0xCF, 0xE6, 0xFF), Color.FromRgb(0xFF, 0xD9, 0xC4), 35);
+        var bar = new MenuBarWindow(shell, DemoMonitor);
+        bar.Wall(Backdrop.FromBrush(DemoMonitor, wall));
+        (bar.Root.Width, bar.Root.Height) = (DemoMonitor.Width, controller.Settings.MenuBarHeight);
+        Settle(bar.Root);
+        var island = controller.StartPreview();
+        controller.Refresh();
+        Settle(island.Root);
+        island.FinishTransitions();
+        bar.Avoid(island.Span);
+        Settle(island.Root);
+        const int height = 58;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, DemoMonitor.Width, height)));
+            dc.DrawRectangle(wall, null, new Rect(0, 0, DemoMonitor.Width, DemoMonitor.Height));
+            dc.DrawImage(Bitmap(bar.Root, bar.Root.Width, bar.Root.Height, ShotScale), new Rect(0, 0, bar.Root.Width, bar.Root.Height));
+            dc.DrawImage(Bitmap(island.Root, island.Root.Width, island.Root.Height, ShotScale), new Rect((DemoMonitor.Width - island.Root.Width) / 2, 0, island.Root.Width, island.Root.Height));
+        }
+
+        controller.Dispose();
+        return Bitmap(visual, DemoMonitor.Width, height, ShotScale);
+    }
 
     private static BitmapSource MacShot(bool dark)
     {
@@ -498,6 +551,23 @@ internal static class DevTools
             controller.Store.Update(s => s.MacWidgets = false);
             if (controller.Mac.Widgets.IsActive) Log.Error("Widget'lar kapanmadı");
         }));
+        steps.Add(("bar-clear", () => controller.Store.Update(s => s.Bar.Use(BarStyle.Clear))));
+        steps.Add(("bar-glass", () => controller.Store.Update(s => s.Bar.Use(BarStyle.Glass))));
+        steps.Add(("bar-black", () => controller.Store.Update(s => s.Bar.Use(BarStyle.Black))));
+        steps.Add(("bar-items", () => controller.Store.Update(s =>
+        {
+            s.Bar.Use(BarStyle.Clear);
+            (s.Bar.Seconds, s.Bar.Menus, s.Bar.Scale, s.MenuBarHeight, s.NotchOffset) = (true, false, 1.2, 38, 0);
+        })));
+        steps.Add(("bar-hit", () =>
+        {
+            // Saydam zemine tıklama alttaki pencereye geçmemeli.
+            var b = controller.Mac.Bars[0];
+            if (Native.WindowAt(b.Area.Left + (b.Area.Right - b.Area.Left) * 3 / 10, b.Area.Top + 3) != b.Handle) Log.Error("Saydam bar tıklamayı geçiriyor");
+            else Log.Info("Saydam bar tıklamayı alıyor");
+            controller.Store.Update(s => s.ResetBar());
+        }));
+        steps.Add(("bar-reset", () => { }));
         // Menüden ve köşeden ikişer kez: pencereler iner, sonra geri gelir.
         void Front(string when) => Log.Info($"{when}: masaüstü önde {Desktop.IsDesktop(Native.GetForegroundWindow())}, {Native.ClassName(Native.GetForegroundWindow())}");
         var corner = Native.Monitors().First(m => m.Primary);

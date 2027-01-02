@@ -22,18 +22,7 @@ public static class Theme
         var tint = album ?? (light ? Color.FromRgb(0x14, 0x14, 0x18) : Colors.White);
         Set(resources, "MediaTint", light ? Mix(tint, Colors.Black, 0.35) : tint);
 
-        Brush fill = s.Theme switch
-        {
-            IslandTheme.Graphite => Gradient(Color.FromRgb(0x30, 0x30, 0x35), Color.FromRgb(0x1B, 0x1B, 0x1F)),
-            IslandTheme.Light => Gradient(Color.FromRgb(0xFD, 0xFD, 0xFF), Color.FromRgb(0xF0, 0xF0, 0xF4)),
-            IslandTheme.Glass => Gradient(Color.FromArgb(0xC4, 0x3A, 0x3F, 0x4C), Color.FromArgb(0xB0, 0x14, 0x17, 0x1E)),
-            IslandTheme.Accent => Gradient(Mix(accent, Colors.Black, 0.52), Mix(accent, Colors.Black, 0.74)),
-            IslandTheme.Album when album is { } a => Gradient(Mix(a, Colors.Black, 0.62), Mix(a, Colors.Black, 0.82)),
-            _ => new SolidColorBrush(Colors.Black),
-        };
-        fill.Opacity = s.Opacity;
-        fill.Freeze();
-
+        var fill = Fill(s, album);
         Pen? outline = null;
         // Menü çubuğundaki çentik, MacBook'taki gibi çizgisiz olmalı.
         if (s.Border && !(s.MacMenuBar && s.Mode == IslandMode.Notch))
@@ -45,6 +34,24 @@ public static class Theme
         }
 
         return (fill, outline);
+    }
+
+    /// <summary>Adanın zemini. Üst bar "Ada rengi" seçiliyken aynısını kullanır.</summary>
+    public static Brush Fill(Settings s, Color? album)
+    {
+        var accent = SystemAccent();
+        Brush fill = s.Theme switch
+        {
+            IslandTheme.Graphite => Gradient(Color.FromRgb(0x30, 0x30, 0x35), Color.FromRgb(0x1B, 0x1B, 0x1F)),
+            IslandTheme.Light => Gradient(Color.FromRgb(0xFD, 0xFD, 0xFF), Color.FromRgb(0xF0, 0xF0, 0xF4)),
+            IslandTheme.Glass => Gradient(Color.FromArgb(0xC4, 0x3A, 0x3F, 0x4C), Color.FromArgb(0xB0, 0x14, 0x17, 0x1E)),
+            IslandTheme.Accent => Gradient(Mix(accent, Colors.Black, 0.52), Mix(accent, Colors.Black, 0.74)),
+            IslandTheme.Album when album is { } a => Gradient(Mix(a, Colors.Black, 0.62), Mix(a, Colors.Black, 0.82)),
+            _ => new SolidColorBrush(Colors.Black),
+        };
+        fill.Opacity = s.Opacity;
+        fill.Freeze();
+        return fill;
     }
 
     public static Color SystemAccent()

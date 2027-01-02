@@ -12,16 +12,16 @@ public enum IslandState { Idle, Compact, Hud, Expanded }
 public static class IslandGeometry
 {
     /// <summary>Seçilen tasarım moduna göre adanın biçimi.</summary>
-    public static ShapeMetrics Metrics(IslandMode mode, IslandState state, double width, double height, double gap, double roundness)
+    public static ShapeMetrics Metrics(IslandMode mode, IslandState state, double width, double height, double gap, double roundness, double flare = 1)
     {
         var open = state == IslandState.Expanded;
         var half = height / 2;
         switch (mode)
         {
             case IslandMode.Notch:
-                return new(width, height, 0, Math.Min(half, (open ? 28 : 12) * roundness), (open ? 12 : 7) * roundness, 0);
+                return new(width, height, 0, Math.Min(half, (open ? 28 : 12) * roundness), (open ? 12 : 7) * roundness * flare, 0);
             case IslandMode.Drop:
-                return new(width, height, 0, Math.Min(half, (open ? 42 : 18) * roundness), (open ? 30 : 18) * roundness, 0);
+                return new(width, height, 0, Math.Min(half, (open ? 42 : 18) * roundness), (open ? 30 : 18) * roundness * flare, 0);
             case IslandMode.Card:
                 var card = Math.Min(half, (open ? 18 : 8) * roundness);
                 return new(width, height, card, card, 0, gap);

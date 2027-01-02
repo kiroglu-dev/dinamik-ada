@@ -37,6 +37,9 @@ A setup screen opens on first launch: **Full macOS**, **Island only**, or just t
 ![Setup screen](docs/setup.png)
 
 - **Menu bar:** the system menu, the front app's name and its menus on the left; battery, network, search and the clock on the right. The island becomes a MacBook notch, the text color follows the wallpaper, and maximized windows start below the bar.
+- **Menu bar and notch options:** make the bar transparent, frosted, black or the same color as the notch. Tint, text color, size, icons, clock format, and the notch's height, curve, color and opacity can all be set.
+
+  ![Menu bar options](docs/bar.png)
 - **Dock:** starts with the apps pinned to your taskbar. It has magnification, running dots, drag to reorder, right-click menus, Downloads and Trash, and sits on the main display.
 - **Control Center:** opens from the menu bar. Wi‑Fi and Bluetooth, dark mode, screen mirroring, brightness, sound and now playing. Focus and Sharing open the matching Windows settings page.
 - **Search:** opens from the magnifier in the menu bar or with a shortcut you pick in settings (Alt + Space, Ctrl + Space). It finds apps, files, Windows settings and commands, does calculations and searches the web. Files come from the Windows search index, and `Ctrl + Enter` opens the file's folder.

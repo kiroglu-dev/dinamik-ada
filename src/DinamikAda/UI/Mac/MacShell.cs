@@ -13,6 +13,7 @@ internal sealed class MacShell : IDisposable
     private OverlayWindow? _overlay;
     private nint _fullscreen;
     private double _barHeight;
+    private bool _allDisplays;
     private AppLanguage _language;
 
     public MacShell(IslandController island)
@@ -70,7 +71,7 @@ internal sealed class MacShell : IDisposable
         Safe.Run("Widget'lar", Widgets.Apply);
         // Liste bir saniyede okunuyor; ilk arama beklemesin.
         if (s.MacMenuBar || s.MacDock || s.SearchKey != SearchKey.Off) Apps.Refresh();
-        if (s.MacMenuBar != _bars.Count > 0 || s.MacDock != _dock is not null || (IsActive && _language != s.Language))
+        if (s.MacMenuBar != _bars.Count > 0 || s.MacDock != _dock is not null || (s.MacMenuBar && _allDisplays != s.Bar.AllDisplays) || (IsActive && _language != s.Language))
         {
             Rebuild();
             return;
@@ -91,7 +92,7 @@ internal sealed class MacShell : IDisposable
         Popups.Close();
         CloseAll();
         var s = Island.Settings;
-        (_language, _barHeight) = (s.Language, s.MenuBarHeight);
+        (_language, _barHeight, _allDisplays) = (s.Language, s.MenuBarHeight, s.Bar.AllDisplays);
         if (s.MacMenuBar) Network.Start();
         else Network.Dispose();
         ApplyTaskbar();
@@ -99,7 +100,7 @@ internal sealed class MacShell : IDisposable
 
         ActiveApp.Update();
         var monitors = Native.Monitors();
-        if (s.MacMenuBar) OpenBars(monitors);
+        if (s.MacMenuBar) OpenBars(s.Bar.AllDisplays || !monitors.Any(m => m.Primary) ? monitors : monitors.FindAll(m => m.Primary));
         foreach (var island in Island.Windows) OnIsland(island);
         if (s.MacDock && (monitors.FirstOrDefault(m => m.Primary) ?? monitors.FirstOrDefault()) is { } primary) OpenDock(primary);
         Fullscreen(_fullscreen, true);
@@ -291,7 +292,10 @@ internal sealed class MacShell : IDisposable
     public void OnIsland(IslandWindow island)
     {
         foreach (var bar in _bars)
+        {
+            bar.Paint(); // Ada rengi albüm kapağıyla değişebilir.
             if (bar.Monitor.Handle == island.Monitor.Handle) bar.Avoid(island.Span);
+        }
     }
 
     /// <summary>Bütün pencereleri indirir, yeniden çağrılınca geri getirir.</summary>

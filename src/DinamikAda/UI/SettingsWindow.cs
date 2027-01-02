@@ -72,6 +72,7 @@ public sealed class SettingsWindow : Window
             ("\uE787", Loc.T("Takvim ve süre", "Calendar & timer"), BuildTime),
             ("\uE99A", Loc.T("Yapay zekâ", "AI"), BuildAgents),
             ("\uE7F4", Loc.T("macOS görünümü", "macOS look"), BuildMac),
+            ("\uE75B", Loc.T("Üst bar ve çentik", "Menu bar & notch"), BuildBar),
             ("\uE946", Loc.T("Hakkında", "About"), BuildAbout),
         };
         for (var i = 0; i < sections.Length; i++)
@@ -173,7 +174,7 @@ public sealed class SettingsWindow : Window
         Range(Loc.T("Üst boşluk", "Top gap"), 0, 40, S.TopGap, 1, Pixels, (s, v) => s.TopGap = v,
             Loc.T("Çentik ve Damla kenara yapışıktır, bunu kullanmaz.", "Notch and Drop are attached to the edge and ignore this."));
         Range(Loc.T("Köşe yuvarlaklığı", "Corner roundness"), 0.4, 1.6, S.Roundness, 0.05, v => Loc.Percent2(v), (s, v) => s.Roundness = v);
-        Range(Loc.T("Opaklık", "Opacity"), 0.5, 1, S.Opacity, 0.05, v => Loc.Percent2(v), (s, v) => s.Opacity = v);
+        Range(Loc.T("Opaklık", "Opacity"), 0.2, 1, S.Opacity, 0.05, v => Loc.Percent2(v), (s, v) => s.Opacity = v);
         Toggle(Loc.T("Gölge", "Shadow"), null, S.Shadow, (s, v) => s.Shadow = v);
         Toggle(Loc.T("İnce kenarlık", "Thin border"), Loc.T("Koyu duvar kağıdında adayı belirginleştirir.", "Makes the island stand out on dark wallpapers."), S.Border, (s, v) => s.Border = v);
     }
@@ -440,8 +441,8 @@ public sealed class SettingsWindow : Window
             Loc.T("Bütün ekranların üstünde durur. Ada, MacBook çentiği olur. Menülerdeki komutlar öndeki uygulamaya kısayol olarak gönderilir.",
                 "Sits at the top of every display and turns the island into a MacBook notch. Menu commands are sent to the front app as shortcuts."),
             S.MacMenuBar, (s, v) => s.SetMenuBar(v));
-        Range(Loc.T("Yükseklik", "Height"), 28, 40, S.MenuBarHeight, 1, Pixels, (s, v) => s.MenuBarHeight = v);
-        Toggle(Loc.T("Pil yüzdesi", "Battery percentage"), null, S.MenuBarBatteryPercent, (s, v) => s.MenuBarBatteryPercent = v);
+        Row(Loc.T("Görünüm ve öğeler", "Look and items"), Loc.T("Saydamlık, renk, boy, simgeler, saat ve çentik.", "Transparency, color, size, icons, clock and notch."),
+            Button(Loc.T("Aç", "Open"), () => Go(BarSection)));
 
         Header(Loc.T("Arama", "Search"));
         Toggle(Loc.T("Kendi arama ekranını kullan", "Use the built-in search"),
@@ -484,6 +485,102 @@ public sealed class SettingsWindow : Window
                 "Move the pointer to the bottom-right corner to hide all windows, and again to bring them back. Windows + D and the system menu command always work too."),
             S.DesktopCorner, (s, v) => s.DesktopCorner = v);
         BuildWidgets();
+    }
+
+    private void BuildBar()
+    {
+        var bar = S.Bar;
+        if (!S.MacMenuBar)
+            Row(Loc.T("Üst bar kapalı", "The menu bar is off"), Loc.T("Aşağıdaki bar ayarları açınca geçerli olur.", "The bar options below apply once it is on."),
+                Button(Loc.T("Üst barı aç", "Turn on"), () =>
+                {
+                    Set(s => s.SetMenuBar(true));
+                    Refresh();
+                }));
+
+        Choice(Loc.T("Zemin", "Background"), null, bar.Style, (s, v) =>
+            {
+                s.Bar.Use(v);
+                Ui.Post(Refresh); // Koyuluk kaydırıcısı yeni değeri göstersin.
+            },
+            (BarStyle.Clear, Loc.T("Saydam", "Transparent")), (BarStyle.Glass, Loc.T("Buzlu cam", "Frosted glass")),
+            (BarStyle.Black, Loc.T("Siyah", "Black")), (BarStyle.Island, Loc.T("Çentikle aynı", "Same as the notch")));
+        if (bar.Style is BarStyle.Clear or BarStyle.Glass)
+        {
+            Range(Loc.T("Renk yoğunluğu", "Tint strength"), 0, 1, bar.Tint, 0.02, v => Loc.Percent2(v), (s, v) => s.Bar.Tint = v,
+                Loc.T("Sıfırda renk katılmaz, duvar kâğıdı olduğu gibi görünür.", "At zero no color is added and the wallpaper shows through."));
+            Choice(Loc.T("Zemine katılan renk", "Tint color"), null, bar.Tone, (s, v) =>
+                {
+                    s.Bar.Tone = v;
+                    if (s.Bar.Tint < 0.02) s.Bar.Tint = BarSettings.GlassTint; // Renk seçip bir şey görmemek şaşırtırdı.
+                    Ui.Post(Refresh);
+                },
+                (BarTone.Auto, Loc.T("Duvar kâğıdına göre", "Match wallpaper")), (BarTone.Dark, Loc.T("Koyu", "Dark")), (BarTone.Light, Loc.T("Açık", "Light")), (BarTone.Accent, Loc.T("Windows rengi", "Windows accent")));
+        }
+
+        Header(Loc.T("Ayrıntılar", "Details"));
+        Toggle(Loc.T("Pencere ekranı kaplayınca siyah yap", "Turn black when a window is maximized"), Loc.T("Bar ve çentik tek parça görünür, pencere küçülünce eski haline döner.", "The bar blends with a black notch and returns when the window is restored."), bar.BlackWhenMaximized, (s, v) => s.Bar.BlackWhenMaximized = v);
+        Toggle(Loc.T("Alt çizgi", "Bottom line"), null, bar.Line, (s, v) => s.Bar.Line = v);
+
+        Choice(Loc.T("Yazı ve simge rengi", "Text and icon color"), null, bar.Ink, (s, v) => s.Bar.Ink = v,
+            (BarInk.Auto, Loc.T("Zemine göre", "Match background")), (BarInk.White, Loc.T("Beyaz", "White")), (BarInk.Black, Loc.T("Siyah", "Black")));
+        Toggle(Loc.T("Yazı gölgesi", "Text shadow"), Loc.T("Karışık bir duvar kâğıdında okumayı kolaylaştırır.", "Helps reading over a busy wallpaper."), bar.InkShadow, (s, v) => s.Bar.InkShadow = v);
+
+        Header(Loc.T("Boyut", "Size"));
+        Range(Loc.T("Bar yüksekliği", "Bar height"), 28, 40, S.MenuBarHeight, 1, Pixels, (s, v) => s.MenuBarHeight = v);
+        Range(Loc.T("Yazı ve simge boyu", "Text and icon size"), 0.85, 1.25, bar.Scale, 0.05, v => Loc.Percent2(v), (s, v) => s.Bar.Scale = v);
+        Toggle(Loc.T("Bütün ekranlarda göster", "Show on all displays"), null, bar.AllDisplays, (s, v) => s.Bar.AllDisplays = v);
+
+        Header(Loc.T("Çentik", "Notch"));
+        if (S.MacMenuBar)
+            Range(Loc.T("Bara göre boy", "Height against the bar"), -8, 6, S.NotchOffset, 1, v => v == 0 ? Loc.T("Aynı", "Same") : $"{v:+0;-0} px", (s, v) => s.NotchOffset = v,
+                Loc.T("Eksi değerde bardan kısa, artı değerde uzun olur.", "Below zero it is shorter than the bar, above zero taller."));
+        Range(Loc.T("Boştaki genişlik", "Idle width"), 80, 260, S.IdleWidth, 2, Pixels, (s, v) => s.IdleWidth = v);
+        Range(Loc.T("Yan pay", "Side width"), 0, 100, S.NotchExtra, 2, Pixels, (s, v) => s.NotchExtra = v);
+        Range(Loc.T("Alt köşe yuvarlaklığı", "Bottom corner roundness"), 0.4, 1.6, S.Roundness, 0.05, v => Loc.Percent2(v), (s, v) => s.Roundness = v);
+        Range(Loc.T("Üst kıvrım", "Top curve"), 0, 1.5, S.NotchFlare, 0.05, v => Loc.Percent2(v), (s, v) => s.NotchFlare = v, Loc.T("Çentiğin ekranın kenarına aktığı yer.", "Where the notch flows into the screen edge."));
+        Range(Loc.T("Opaklık", "Opacity"), 0.2, 1, S.Opacity, 0.05, v => Loc.Percent2(v), (s, v) => s.Opacity = v);
+        Choice(Loc.T("Çentik rengi", "Notch color"), null, S.Theme, (s, v) => s.Theme = v,
+            (IslandTheme.Black, Loc.T("Siyah", "Black")), (IslandTheme.Graphite, Loc.T("Grafit", "Graphite")),
+            (IslandTheme.Light, Loc.T("Açık", "Light")), (IslandTheme.Glass, Loc.T("Saydam", "Translucent")),
+            (IslandTheme.Accent, Loc.T("Windows rengi", "Windows accent")), (IslandTheme.Album, Loc.T("Albüm kapağı", "Album art")));
+        Choice(Loc.T("Çentik boştayken", "When the notch is idle"), null, S.Idle, (s, v) => s.Idle = v,
+            (IdleContent.Empty, Loc.T("Boş", "Nothing")), (IdleContent.Clock, Loc.T("Saat", "Clock")),
+            (IdleContent.ClockDate, Loc.T("Tarih ve saat", "Date and time")), (IdleContent.Battery, Loc.T("Pil", "Battery")));
+        Toggle(Loc.T("Boştayken çentiği gizle", "Hide the notch when idle"), Loc.T("Yalnızca bar kalır. Fareyi üst kenarın ortasına götürünce veya bir şey çalınca geri gelir.", "Only the bar stays. Move the mouse to the middle of the top edge, or play something, to bring it back."), S.AutoHideIdle, (s, v) => s.AutoHideIdle = v);
+
+        Header(Loc.T("Bardaki öğeler", "Items in the bar"));
+        Toggle(Loc.T("Uygulama menüleri", "App menus"), Loc.T("Dosya, Düzen, Görüntü… Kapalıyken yalnızca uygulamanın adı kalır.", "File, Edit, View… When off, only the app name stays."), bar.Menus, (s, v) => s.Bar.Menus = v);
+        Toggle(Loc.T("Pil", "Battery"), null, bar.Battery, (s, v) => s.Bar.Battery = v);
+        Toggle(Loc.T("Pil yüzdesi", "Battery percentage"), null, S.MenuBarBatteryPercent, (s, v) => s.MenuBarBatteryPercent = v);
+        Toggle(Loc.T("Ağ", "Network"), null, bar.Network, (s, v) => s.Bar.Network = v);
+        Toggle(Loc.T("Arama", "Search"), null, bar.Search, (s, v) => s.Bar.Search = v);
+        Toggle(Loc.T("Denetim Merkezi", "Control Center"), null, bar.Controls, (s, v) => s.Bar.Controls = v);
+        Toggle(Loc.T("Bildirim alanı oku", "System tray arrow"), Loc.T("Görev çubuğu gizliyken tepsideki simgelere buradan ulaşılır.", "Opens the tray icons while the taskbar is hidden."), bar.Tray, (s, v) => s.Bar.Tray = v);
+
+        Header(Loc.T("Saat", "Clock"));
+        Toggle(Loc.T("Tarih", "Date"), null, bar.Date, (s, v) => s.Bar.Date = v);
+        Toggle(Loc.T("Gün adı", "Day of the week"), null, bar.Weekday, (s, v) => s.Bar.Weekday = v);
+        Toggle(Loc.T("Saniye", "Seconds"), null, bar.Seconds, (s, v) => s.Bar.Seconds = v);
+        Choice(Loc.T("Saat biçimi", "Time format"), null, bar.Hours, (s, v) => s.Bar.Hours = v,
+            (ClockHours.Auto, Loc.T("Dile göre", "By language")), (ClockHours.H24, Loc.T("24 saat", "24-hour")), (ClockHours.H12, Loc.T("12 saat", "12-hour")));
+
+        Header(Loc.T("Başa dön", "Start over"));
+        Row(Loc.T("Bu sayfayı sıfırla", "Reset this page"), Loc.T("Yalnızca bar ve çentik görünümü varsayılana döner.", "Only the bar and notch look go back to their defaults."),
+            Button(Loc.T("Sıfırla", "Reset"), () =>
+            {
+                Set(s => s.ResetBar());
+                Refresh();
+            }));
+    }
+
+    /// <summary>Sayfayı bulunduğu yerde yeniden çizer.</summary>
+    private void Refresh()
+    {
+        var at = _scroll.VerticalOffset;
+        Build();
+        _scroll.UpdateLayout();
+        _scroll.ScrollToVerticalOffset(at);
     }
 
     private void BuildWidgets()
@@ -566,7 +663,7 @@ public sealed class SettingsWindow : Window
         if (_section == 2) Build();
     }
 
-    internal const int MacSection = 5;
+    internal const int MacSection = 5, BarSection = 6;
     private const int AgentSection = 4;
     private string _errors = "";
 

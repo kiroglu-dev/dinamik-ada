@@ -46,6 +46,9 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 ![Kurulum ekranı](docs/setup.png)
 
 - **Menü çubuğu:** solda sistem menüsü, öndeki uygulamanın adı ve menüleri; sağda pil, ağ, arama ve saat. Ada, MacBook'taki gibi çentik olur. Yazı rengi duvar kâğıdına göre değişir. Ekranı kaplatılan pencereler çubuğun altında başlar.
+- **Üst bar ve çentik ayarları:** bar saydam, buzlu cam, siyah veya çentikle aynı renkte olur. Katılan renk, yazı rengi, boy, simgeler, saat biçimi ve çentiğin boyu, kıvrımı, rengi ve opaklığı ayrı ayrı seçilir.
+
+  ![Üst bar seçenekleri](docs/bar.png)
 - **Dock:** görev çubuğuna sabitlediğin uygulamalarla başlar. Büyütme, açık uygulama noktaları, sürükleyerek sıralama, sağ tık menüleri, İndirilenler ve Çöp Sepeti vardır. Ana ekranda durur.
 - **Denetim Merkezi:** menü çubuğundan açılır. Wi‑Fi ve Bluetooth, koyu görünüm, ekran yansıtma, parlaklık, ses ve çalan müzik. Odak ve Paylaşım, Windows'un kendi ayar sayfasını açar.
 - **Arama:** menü çubuğundaki büyüteçle veya ayarlardan seçeceğin kısayolla (Alt + Boşluk, Ctrl + Boşluk) açılır. Uygulamaları, dosyaları, Windows ayarlarını ve komutları bulur, hesap yapar, web'de arar. Dosyalar Windows'un arama dizininden gelir, `Ctrl + Enter` dosyanın klasörünü açar.

@@ -56,6 +56,9 @@ public static class Native
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
 
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(POINT p);
+    public static nint WindowAt(int x, int y) => WindowFromPoint(new POINT { X = x, Y = y });
+
     /// <summary>Sol, sağ veya orta fare düğmesi şu an basılı mı?</summary>
     public static bool IsMouseDown() => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 || GetAsyncKeyState(4) < 0;
     [DllImport("user32.dll")] public static extern nint GetForegroundWindow();

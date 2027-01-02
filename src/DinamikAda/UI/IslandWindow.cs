@@ -230,7 +230,7 @@ public sealed class IslandWindow : Window
         }
 
         var nudge = _hover && !_isOpen && state == IslandState.Compact;
-        _target = IslandGeometry.Metrics(s.Mode, state, w + (nudge ? 8 : 0), h + (nudge ? 2 : 0), s.TopGap, s.Roundness);
+        _target = IslandGeometry.Metrics(s.Mode, state, w + (nudge ? 8 : 0), h + (nudge ? 2 : 0), s.TopGap, s.Roundness, s.NotchFlare);
         var thin = s.Mode == IslandMode.Line && state == IslandState.Idle;
         foreach (var l in Layers) Reveal(l, l == layer && !thin);
 
@@ -474,7 +474,7 @@ public sealed class IslandWindow : Window
         var fit = _c.Settings.CompactHeight / 34;
         _bubbleScale.ScaleX = _bubbleScale.ScaleY = b * fit;
         _bubbleMove.X = cx + side * offset - size / 2;
-        _bubbleMove.Y = Math.Max(top, (_c.Settings.MacMenuBar ? 0 : 3) + _hide.Value) + (Math.Min(h, 36) - size) / 2;
+        _bubbleMove.Y = Math.Max(top, (_c.Settings.MacMenuBar ? 0 : 3) + _hide.Value) + (Math.Min(h, _c.Settings.CompactHeight + 2) - size) / 2;
     }
 
     private void BeginHover()

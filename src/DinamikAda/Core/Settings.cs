@@ -31,6 +31,12 @@ public sealed class Settings
 
     /// <summary>Çentik modunda sağa ve sola eklenen genişlik (her yan için).</summary>
     public double NotchExtra { get; set; } = 24;
+
+    /// <summary>Çentik ve Damla biçiminde üst kenara akan kıvrımların büyüklüğü.</summary>
+    public double NotchFlare { get; set; } = 1;
+
+    /// <summary>Üst bar açıkken kapalı çentiğin bardan ne kadar uzun (+) veya kısa (-) olduğu.</summary>
+    public double NotchOffset { get; set; } = -2;
     public bool Shadow { get; set; } = true;
     public bool Border { get; set; } = true;
 
@@ -68,6 +74,8 @@ public sealed class Settings
     public bool MacMenuBar { get; set; }
     public double MenuBarHeight { get; set; } = 32;
     public bool MenuBarBatteryPercent { get; set; } = true;
+
+    public BarSettings Bar { get; set; } = new();
 
     /// <summary>Menü çubuğundaki arama uygulamanın kendi aramasını açar, kapalıyken Windows aramasını.</summary>
     public bool MacSearch { get; set; } = true;
@@ -140,9 +148,19 @@ public sealed class Settings
     [JsonIgnore]
     public HorizontalPlace IslandPlace => MacMenuBar ? HorizontalPlace.Center : Place;
 
+    /// <summary>Üst bar sayfasındaki görünüm seçimlerini başa döndürür; bar açıksa açık kalır.</summary>
+    public void ResetBar()
+    {
+        var fresh = new Settings();
+        (Bar, MenuBarHeight, MenuBarBatteryPercent) = (fresh.Bar, fresh.MenuBarHeight, fresh.MenuBarBatteryPercent);
+        (NotchOffset, NotchFlare, NotchExtra, IdleWidth, Roundness, Opacity, Theme, AutoHideIdle) =
+            (fresh.NotchOffset, fresh.NotchFlare, fresh.NotchExtra, fresh.IdleWidth, fresh.Roundness, fresh.Opacity, fresh.Theme, fresh.AutoHideIdle);
+        if (MacMenuBar) Idle = IdleContent.Empty;
+    }
+
     /// <summary>Kapalı adanın yüksekliği. Menü çubuğunda MacBook çentiği gibi çubuktan biraz kısadır.</summary>
     [JsonIgnore]
-    public double CompactHeight => MacMenuBar ? Math.Min(34, MenuBarHeight - 2) : 34;
+    public double CompactHeight => MacMenuBar ? Math.Clamp(MenuBarHeight + NotchOffset, 26, 46) : 34;
 
     [JsonIgnore]
     public double SideExtra => Mode == IslandMode.Notch ? NotchExtra * 2 : 0;
@@ -166,7 +184,10 @@ public sealed class Settings
         Monitor = Valid(Monitor, MonitorMode.Primary);
         Language = Valid(Language, AppLanguage.Auto);
         Scale = Clamp(Scale, 0.8, 1.4, 1);
-        Opacity = Clamp(Opacity, 0.5, 1, 1);
+        Opacity = Clamp(Opacity, 0.2, 1, 1);
+        NotchFlare = Clamp(NotchFlare, 0, 1.5, 1);
+        NotchOffset = Clamp(NotchOffset, -8, 6, -2);
+        (Bar ??= new()).Normalize();
         TopGap = Clamp(TopGap, 0, 40, 8);
         IdleWidth = Clamp(IdleWidth, 80, 260, 124);
         Roundness = Clamp(Roundness, 0.4, 1.6, 1);

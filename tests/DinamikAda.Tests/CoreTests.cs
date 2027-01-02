@@ -226,7 +226,7 @@ public class GeometryTests
             foreach (var state in Enum.GetValues<IslandState>())
                 foreach (var (w, h) in new[] { (1.0, 1.0), (124, 34), (250, 34), (520, 316) })
                 {
-                    var m = IslandGeometry.Metrics(mode, state, w, h, 8, 1.6);
+                    var m = IslandGeometry.Metrics(mode, state, w, h, 8, 1.6, 1.5);
                     var b = IslandGeometry.Build(360, m).Bounds;
                     Assert.True(double.IsFinite(b.Width) && b.Width > 0, $"{mode} {state} {w}x{h}");
                     Assert.InRange(b.Width, m.Width - 0.1, m.Width + 2 * m.Flare + 0.1);

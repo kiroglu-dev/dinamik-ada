@@ -428,6 +428,69 @@ public class MacTests
     }
 
     [Fact]
+    public void Bar_clock_follows_the_chosen_parts()
+    {
+        var (tr, en) = (new System.Globalization.CultureInfo("tr-TR"), new System.Globalization.CultureInfo("en-US"));
+        var at = new DateTime(2027, 1, 2, 15, 4, 9);
+        var bar = new BarSettings();
+        Assert.Equal("2 Oca Cmt  15:04", bar.Clock(at, tr, true));
+        Assert.Equal("Sat Jan 2  3:04 PM", bar.Clock(at, en, false));
+        (bar.Weekday, bar.Seconds, bar.Hours) = (false, true, ClockHours.H24);
+        Assert.Equal("Jan 2  15:04:09", bar.Clock(at, en, false));
+        bar.Date = false;
+        Assert.Equal("15:04:09", bar.Clock(at, tr, true));
+        bar.Weekday = true;
+        Assert.Equal("Cmt  15:04:09", bar.Clock(at, tr, true));
+    }
+
+    [Fact]
+    public void Bar_starts_clear_and_survives_broken_values()
+    {
+        var s = new Settings();
+        Assert.Equal((BarStyle.Clear, 0.0), (s.Bar.Style, s.Bar.Tint));
+        s.Bar = new BarSettings { Style = (BarStyle)9, Ink = (BarInk)9, Hours = (ClockHours)9, Tint = double.NaN, Scale = 7 };
+        (s.NotchOffset, s.NotchFlare) = (-50, 9);
+        s.Normalize();
+        Assert.Equal((BarStyle.Clear, BarInk.Auto, ClockHours.Auto, 0.0, 1.25), (s.Bar.Style, s.Bar.Ink, s.Bar.Hours, s.Bar.Tint, s.Bar.Scale));
+        Assert.Equal((-8.0, 1.5), (s.NotchOffset, s.NotchFlare));
+        s.Bar = null!;
+        Assert.NotNull(s.Normalize().Bar);
+    }
+
+    [Fact]
+    public void Bar_turns_black_only_while_maximized()
+    {
+        var bar = new BarSettings();
+        Assert.Equal(BarStyle.Clear, bar.StyleFor(true));
+        bar.BlackWhenMaximized = true;
+        Assert.Equal((BarStyle.Black, BarStyle.Clear), (bar.StyleFor(true), bar.StyleFor(false)));
+        bar.Use(BarStyle.Glass);
+        Assert.Equal(BarSettings.GlassTint, bar.Tint);
+    }
+
+    [Fact]
+    public void Bar_text_color_follows_what_is_behind_it()
+    {
+        var bar = new BarSettings();
+        Assert.Equal((true, false), (bar.WhiteInk(0.1, 1), bar.WhiteInk(0.9, 0)));
+        bar.Tint = 0.9;
+        Assert.Equal((false, true), (bar.WhiteInk(0.1, 1), bar.WhiteInk(0.9, 0)));
+    }
+
+    [Fact]
+    public void Resetting_the_bar_keeps_everything_else()
+    {
+        var s = new Settings { MacDock = true, WeatherCity = "Ankara", MenuBarHeight = 40, Theme = IslandTheme.Light };
+        s.SetMenuBar(true);
+        s.Bar.Use(BarStyle.Black);
+        s.NotchOffset = 6;
+        Assert.Equal(46, s.CompactHeight);
+        s.ResetBar();
+        Assert.Equal((BarStyle.Clear, 32.0, 30.0, IslandTheme.Black), (s.Bar.Style, s.MenuBarHeight, s.CompactHeight, s.Theme));
+        Assert.Equal((true, true, "Ankara", IslandMode.Notch), (s.MacMenuBar, s.MacDock, s.WeatherCity, s.Mode));
+    }
+
+    [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {
         var pixels = Fill(20, 20, (x, y) => (byte)(x is >= 4 and < 14 && y is >= 6 and < 16 ? 255 : 0));
