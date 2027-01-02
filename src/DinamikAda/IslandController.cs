@@ -361,7 +361,7 @@ public sealed class IslandController : IDisposable
         CheckFullscreen();
         StayOnTop();
         if (_mac.IsActive) _mac.OnForeground();
-        _mac.Widgets.CheckDesktop();
+        _mac.Widgets.OnForeground();
     }
 
     private void StayOnTop()

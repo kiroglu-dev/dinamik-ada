@@ -477,6 +477,12 @@ public sealed class SettingsWindow : Window
         Range(Loc.T("Simge boyu", "Icon size"), 32, 80, S.DockSize, 2, Pixels, (s, v) => s.DockSize = v);
         Range(Loc.T("Büyütme", "Magnification"), 1, 2, S.DockMagnify, 0.1, v => v <= 1 ? Loc.T("Kapalı", "Off") : v.ToString("0.0", Loc.Culture) + "x", (s, v) => s.DockMagnify = v);
         Toggle(Loc.T("Otomatik gizle", "Hide automatically"), Loc.T("Fareyi ekranın en altına götürünce açılır.", "Move the pointer to the bottom edge to bring it back."), S.DockAutoHide, (s, v) => s.DockAutoHide = v);
+
+        Header(Loc.T("Masaüstünü göster", "Show desktop"));
+        Toggle(Loc.T("Sıcak köşe", "Hot corner"),
+            Loc.T("Fareyi ekranın sağ alt köşesine götürünce pencereler iner, yeniden götürünce geri gelir. Aynı iş için Windows + D tuşları ve sistem menüsündeki komut her zaman çalışır.",
+                "Move the pointer to the bottom-right corner to hide all windows, and again to bring them back. Windows + D and the system menu command always work too."),
+            S.DesktopCorner, (s, v) => s.DesktopCorner = v);
         BuildWidgets();
     }
 

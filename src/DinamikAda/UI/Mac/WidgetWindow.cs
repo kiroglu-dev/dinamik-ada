@@ -410,6 +410,21 @@ internal sealed class WidgetBoard(MacShell shell) : IDisposable
         CheckDesktop();
     }
 
+    /// <summary>Öndeki pencere değişince. Windows masaüstünü haberden biraz sonra öne aldığı için kısa aralıklarla yeniden bakılır.</summary>
+    public void OnForeground()
+    {
+        CheckDesktop();
+        if (!IsActive || !Desktop.IsDesktop(Native.GetForegroundWindow())) return;
+        Safe.Forget("Widget sırası", async () =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                await Task.Delay(70);
+                Ui.Post(CheckDesktop);
+            }
+        });
+    }
+
     /// <summary>"Masaüstünü göster" bütün pencereleri masaüstünün arkasına atar; widget'lar o sırada öne alınır.</summary>
     public void CheckDesktop()
     {

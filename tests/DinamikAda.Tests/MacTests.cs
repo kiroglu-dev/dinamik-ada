@@ -397,6 +397,37 @@ public class MacTests
     }
 
     [Fact]
+    public void Hot_corner_fires_once_until_the_pointer_leaves()
+    {
+        Assert.False(new Settings().DesktopCorner); // Kapalı gelir.
+        var monitor = new MonitorInfo(1, 1920, 0, 1920, 1080, false, 1);
+        var corner = new CornerDetector();
+        Assert.False(corner.Update(3839, 1079, monitor, false, 0));
+        Assert.False(corner.Update(3839, 1079, monitor, false, 100));
+        Assert.True(corner.Update(3839, 1078, monitor, false, 250));
+        Assert.False(corner.Update(3839, 1079, monitor, false, 2000)); // Köşede beklemek yinelemez.
+        corner.Update(3820, 1079, monitor, false, 2100); // Küçük kıpırtı yeterli değil.
+        corner.Update(3839, 1079, monitor, false, 2200);
+        Assert.False(corner.Update(3839, 1079, monitor, false, 2600));
+        corner.Update(3000, 500, monitor, false, 2700);
+        corner.Update(3839, 1079, monitor, false, 2800);
+        Assert.True(corner.Update(3839, 1079, monitor, false, 3100));
+    }
+
+    [Fact]
+    public void Hot_corner_ignores_passing_and_dragging()
+    {
+        var monitor = new MonitorInfo(1, 0, 0, 1920, 1080, true, 1);
+        var corner = new CornerDetector();
+        corner.Update(1919, 1079, monitor, false, 0);
+        corner.Update(1900, 1079, monitor, false, 150);
+        Assert.False(corner.Update(1919, 1079, monitor, false, 300));
+        for (var t = 400; t < 2000; t += 60) Assert.False(corner.Update(1919, 1079, monitor, true, t));
+        Assert.False(corner.Update(0, 1079, monitor, false, 2100));
+        Assert.False(corner.Update(1919, 1079, null, false, 2400));
+    }
+
+    [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {
         var pixels = Fill(20, 20, (x, y) => (byte)(x is >= 4 and < 14 && y is >= 6 and < 16 ? 255 : 0));

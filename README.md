@@ -52,6 +52,7 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 - **Uygulama ekranı:** Dock'taki uygulamalar simgesiyle açılır. Bütün uygulamaları alfabetik sırayla, tam ekranda sayfa sayfa gösterir. Yazmaya başlayınca arar; tekerlek, sürükleme veya ok tuşlarıyla gezilir. Sağ tık menüsünden Dock'a eklenir veya gizlenir.
 - **Masaüstü widget'ları:** saat, takvim, yaklaşan etkinlikler, hava durumu, pil, müzik, sistem ve fotoğraf. Sistem menüsündeki **Widget'ları Düzenle** ile galeri açılır, tıklayınca eklenir. Sürükleyerek taşınır, sağ tıkla boyu değişir veya kaldırılır. Pencerelerin altında durur, masaüstünü gösterince görünür kalır.
   ![Masaüstü widget'ları](docs/widgets.png)
+- **Masaüstünü göster:** sistem menüsündeki komut veya `Windows + D`. İstersen ayarlardan sıcak köşeyi açarsın: fareyi sağ alt köşeye götürünce pencereler iner, yeniden götürünce geri gelir.
 - **Çakışma yok:** ada, menüler, arama ve uygulama ekranından aynı anda yalnızca biri açık durur. Ada büyüyünce altına girecek menü öğeleri çekilir, küçülünce geri gelir. Widget'lar menü çubuğu ile Dock arasındaki boş alana dizilir; alan değişince kendiliğinden yer değiştirir.
 - **Görev çubuğu:** Dock açıkken gizlenir. Dock kapanınca, uygulamadan çıkınca veya uygulama çökünce kendiliğinden geri gelir. Bildirim alanı simgelerine menü çubuğundaki oktan ulaşılır. Yine de geri gelmezse `DinamikAda.exe --restore-taskbar` komutu onu geri getirir.
 

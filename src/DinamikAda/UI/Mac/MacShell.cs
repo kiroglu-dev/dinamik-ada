@@ -26,6 +26,11 @@ internal sealed class MacShell : IDisposable
         Search = new SearchEngine(this);
         Widgets = new WidgetBoard(this);
         _searchKey.Pressed += ToggleSearch;
+        Corner.Entered += monitor =>
+        {
+            // Oyun ve filmde köşeye giden fare pencereyi indirmesin.
+            if (monitor.Handle != Native.FullscreenMonitor()) ToggleDesktop();
+        };
         Popups.Changed += () =>
         {
             if (Popups.IsOpen) MakeRoom(Popups.Owner as OverlayWindow); // Uygulama ekranının kendi menüsü onu kapatmaz.
@@ -46,6 +51,7 @@ internal sealed class MacShell : IDisposable
     public SearchEngine Search { get; }
     public WidgetBoard Widgets { get; }
     public WeatherService Weather { get; } = new();
+    public HotCorner Corner { get; } = new();
     public OverlayWindow? Overlay => _overlay;
 
     /// <summary>Seçilen arama kısayolunu başka bir uygulama mı kullanıyor?</summary>
@@ -60,6 +66,7 @@ internal sealed class MacShell : IDisposable
     {
         var s = Island.Settings;
         ApplySearchKey();
+        Corner.Set(s.DesktopCorner);
         Safe.Run("Widget'lar", Widgets.Apply);
         // Liste bir saniyede okunuyor; ilk arama beklemesin.
         if (s.MacMenuBar || s.MacDock || s.SearchKey != SearchKey.Off) Apps.Refresh();
@@ -287,6 +294,13 @@ internal sealed class MacShell : IDisposable
             if (bar.Monitor.Handle == island.Monitor.Handle) bar.Avoid(island.Span);
     }
 
+    /// <summary>Bütün pencereleri indirir, yeniden çağrılınca geri getirir.</summary>
+    public void ToggleDesktop()
+    {
+        CloseSurfaces();
+        Desktop.Send(0x5B, 'D');
+    }
+
     public void OpenNotifications() => Desktop.Send(0x5B, 'N');
 
     public void OpenControls(MenuBarWindow bar, FrameworkElement item) =>
@@ -305,6 +319,7 @@ internal sealed class MacShell : IDisposable
         Popups.Dispose();
         _overlay?.Close();
         _searchKey.Dispose();
+        Corner.Dispose();
         Widgets.Dispose();
         Weather.Dispose();
         CloseAll();

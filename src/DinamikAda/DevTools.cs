@@ -498,6 +498,27 @@ internal static class DevTools
             controller.Store.Update(s => s.MacWidgets = false);
             if (controller.Mac.Widgets.IsActive) Log.Error("Widget'lar kapanmadı");
         }));
+        // Menüden ve köşeden ikişer kez: pencereler iner, sonra geri gelir.
+        void Front(string when) => Log.Info($"{when}: masaüstü önde {Desktop.IsDesktop(Native.GetForegroundWindow())}, {Native.ClassName(Native.GetForegroundWindow())}");
+        var corner = Native.Monitors().First(m => m.Primary);
+        steps.Add(("desktop-widgets", () => controller.Store.Update(s => s.MacWidgets = true)));
+        steps.Add(("desktop-before", () => { Front("Önce"); controller.Mac.ToggleDesktop(); }));
+        steps.Add(("desktop-wait1", () => Log.Info($"Yarım saniye sonra öndeki widget: {controller.Mac.Widgets.Windows.Count(w => w.Raised)} / {controller.Mac.Widgets.Windows.Count}")));
+        steps.Add(("desktop-shown", () => { Front("Komuttan sonra"); controller.Mac.ToggleDesktop(); }));
+        steps.Add(("desktop-wait2", () => { }));
+        steps.Add(("desktop-corner", () =>
+        {
+            Front("Komutla dönünce");
+            controller.Store.Update(s => s.DesktopCorner = true);
+            controller.Mac.Corner.Inject((corner.X + corner.Width - 1, corner.Y + corner.Height - 1));
+        }));
+        steps.Add(("desktop-wait3", () => { }));
+        steps.Add(("desktop-wait4", () => { }));
+        steps.Add(("desktop-away", () => { Front("Köşeden sonra"); controller.Mac.Corner.Inject((corner.X + 400, corner.Y + 400)); }));
+        steps.Add(("desktop-again", () => controller.Mac.Corner.Inject((corner.X + corner.Width - 1, corner.Y + corner.Height - 1))));
+        steps.Add(("desktop-wait5", () => { }));
+        steps.Add(("desktop-wait6", () => { }));
+        steps.Add(("desktop-end", () => { Front("Köşeyle dönünce"); controller.Store.Update(s => (s.DesktopCorner, s.MacWidgets) = (false, false)); }));
         SetupWindow? setup = null;
         steps.Add(("setup-open", () =>
         {

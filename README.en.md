@@ -43,6 +43,7 @@ A setup screen opens on first launch: **Full macOS**, **Island only**, or just t
 - **Launchpad:** opens from the apps icon in the Dock. It shows every app alphabetically, full screen and page by page. Start typing to search, and use the wheel, a drag or the arrow keys to move around. Right-click an app to add it to the Dock or hide it.
 - **Desktop widgets:** clock, calendar, up next, weather, battery, music, system and photo. **Edit Widgets** in the system menu opens a gallery; click one to add it. Drag to move, right-click to resize or remove. They sit under your windows and stay visible when you show the desktop.
   ![Desktop widgets](docs/widgets.png)
+- **Show desktop:** use the command in the system menu or `Windows + D`. You can also turn on a hot corner in settings: move the pointer to the bottom-right corner to hide all windows, and again to bring them back.
 - **No overlaps:** only one of the island, menus, search and Launchpad is open at a time. When the island grows, menu items that would end up under it step aside and return afterwards. Widgets are laid out in the free area between the menu bar and the Dock, and move by themselves when that area changes.
 - **Taskbar:** hidden while the Dock is on. It comes back when you turn the Dock off, quit the app, or if the app crashes. Use the arrow in the menu bar to reach the system tray. If it ever stays hidden, run `DinamikAda.exe --restore-taskbar`.
 

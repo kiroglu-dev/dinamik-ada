@@ -84,6 +84,9 @@ public sealed class Settings
     public double WidgetScale { get; set; } = 1;
     public string WeatherCity { get; set; } = "";
 
+    /// <summary>Fare sağ alt köşeye gidince masaüstü gösterilsin mi?</summary>
+    public bool DesktopCorner { get; set; }
+
     public bool MacDock { get; set; }
     public double DockSize { get; set; } = 52;
 
