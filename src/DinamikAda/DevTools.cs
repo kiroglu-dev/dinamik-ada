@@ -203,7 +203,13 @@ internal static class DevTools
 
     private static BitmapSource MacShot(bool dark)
     {
-        var controller = Demo(s => s.SetMenuBar(true));
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var controller = Demo(s =>
+        {
+            s.SetMenuBar(true);
+            s.DockPins = [.. new[] { "notepad.exe", "mspaint.exe", "calc.exe", "cmd.exe", "taskmgr.exe", "control.exe", "perfmon.exe", "charmap.exe" }
+                .Select(n => Path.Combine(system, n)).Where(File.Exists).Select(p => new DockPin { Key = p, Target = p, Name = AppInfo.NameOf(p) })];
+        });
         controller.Power.Apply(true, false, 84);
         controller.Audio.Inject(0.6);
         controller.Brightness.Inject(0.75);
@@ -226,12 +232,24 @@ internal static class DevTools
         island.FinishTransitions();
         Settle(island.Root);
 
+        var dock = new DockWindow(shell, DemoMonitor);
+        var (dockX, dockY) = ((DemoMonitor.Width - dock.View.Width) / 2, DemoMonitor.Height - dock.View.Height);
+        dock.View.Glass = area => backdrop.Brush(new Rect(area.X + dockX, area.Y + dockY, area.Width, area.Height));
+        dock.Wall(backdrop);
+        (dock.Root.Width, dock.Root.Height) = (dock.View.Width, dock.View.Height);
+        dock.Apply([(new AppInfo(@"C:\Windows\explorer.exe", "", @"C:\Windows\explorer.exe", false), [1]), (new AppInfo(Path.Combine(system, "notepad.exe"), "", "", false), [2])]);
+        for (var i = 0; i < 20 && dock.View.Items.Any(x => x.Icon is null && x.Kind != DockKind.Line); i++) Settle(dock.Root);
+        Settle(dock.Root);
+        dock.Snap(-120);
+        Settle(dock.Root);
+
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
             dc.DrawRectangle(wall, null, new Rect(0, 0, DemoMonitor.Width, DemoMonitor.Height));
             Draw(dc, bar.Root, 0, 0);
             Draw(dc, island.Root, (DemoMonitor.Width - island.Root.Width) / 2, 0);
+            Draw(dc, dock.Root, dockX, dockY);
             Popup(dc, new MacMenu(shell.Popups, shell.Menus.System()), 8, controller.Settings.MenuBarHeight);
             Popup(dc, new MacMenu(shell.Popups, shell.Menus.Battery()), 1150, controller.Settings.MenuBarHeight);
         }
@@ -256,7 +274,11 @@ internal static class DevTools
     private static void Mac(App app, int seconds, string folder)
     {
         Directory.CreateDirectory(folder);
-        var controller = Demo(s => s.SetMenuBar(true));
+        var controller = Demo(s =>
+        {
+            s.SetMenuBar(true);
+            s.MacDock = true;
+        });
         controller.Start();
         var steps = new List<(string Name, Action Run)> { ("bar", () => { }) };
         for (var i = 0; i < 6; i++)
@@ -269,6 +291,20 @@ internal static class DevTools
         steps.Add(("down", () => Press(0x28, 0x28)));
         steps.Add(("escape", () => Press(0x1B)));
         steps.Add(("closed", () => { if (controller.Mac.Popups.IsOpen) Log.Error("Esc menüyü kapatmadı"); }));
+        var dock = controller.Mac.Dock!;
+        steps.Add(("dock", () => dock.Point(3)));
+        steps.Add(("dock-hover", () => dock.OpenMenuAt(3)));
+        steps.Add(("dock-menu", () => { controller.Mac.Popups.Close(); dock.Leave(); }));
+        steps.Add(("dock-hide", () => controller.Store.Update(s => s.DockAutoHide = true)));
+        steps.Add(("dock-wait", () => { }));
+        steps.Add(("dock-check", () =>
+        {
+            Native.GetCursorPos(out var p);
+            var near = dock.View.PointFromScreen(new Point(p.X, p.Y));
+            Log.Info($"Gizli Dock: kayma {dock.View.Slide:0}, yükseklik {dock.View.PlateHeight:0}, imleç {near.X:0};{near.Y:0}, pencere {dock.View.ActualWidth:0}x{dock.View.ActualHeight:0}");
+        }));
+        steps.Add(("dock-hidden", () => controller.Store.Update(s => s.DockAutoHide = false)));
+        steps.Add(("dock-back", () => { }));
         // Kullanıcı araya girip menüyü kapattıysa tuş başka uygulamaya gitmesin.
         void Press(params ushort[] keys)
         {
@@ -280,7 +316,7 @@ internal static class DevTools
         timer.Tick += (_, _) => Safe.Run("macOS denemesi", () =>
         {
             timer.Interval = TimeSpan.FromMilliseconds(450);
-            if (step > 0) ScreenShot(controller.Mac.Bars[0].Monitor, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
+            if (step > 0) ScreenShot(steps[step - 1].Name.StartsWith("dock") ? dock.Monitor : controller.Mac.Bars[0].Monitor, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
             if (step < steps.Count)
             {
                 steps[step++].Run();

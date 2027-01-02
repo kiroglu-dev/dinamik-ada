@@ -8,6 +8,7 @@ namespace DinamikAda.UI.Mac;
 internal sealed class MacShell : IDisposable
 {
     private readonly List<MenuBarWindow> _bars = [];
+    private DockWindow? _dock;
     private nint _fullscreen;
     private double _barHeight;
     private AppLanguage _language;
@@ -22,6 +23,7 @@ internal sealed class MacShell : IDisposable
         };
         Network.Changed += UpdateStatus;
         island.Power.Changed += UpdateStatus;
+        Taskbar.PeekChanged += () => _dock?.Peek(Taskbar.IsPeeking);
     }
 
     public IslandController Island { get; }
@@ -29,42 +31,53 @@ internal sealed class MacShell : IDisposable
     public PopupHost Popups { get; } = new();
     public ActiveAppService ActiveApp { get; } = new();
     public NetworkService Network { get; } = new();
+    public TaskbarService Taskbar { get; } = new();
 
     public IReadOnlyList<MenuBarWindow> Bars => _bars;
-    public bool IsActive => _bars.Count > 0;
+    public DockWindow? Dock => _dock;
+    public bool IsActive => _bars.Count > 0 || _dock is not null;
 
     /// <summary>Ayar değişince. Yalnızca gereken parçalar yeniden kurulur.</summary>
     public void Apply()
     {
         var s = Island.Settings;
-        if (s.MacMenuBar != _bars.Count > 0 || (s.MacMenuBar && _language != s.Language))
+        if (s.MacMenuBar != _bars.Count > 0 || s.MacDock != _dock is not null || (IsActive && _language != s.Language))
         {
             Rebuild();
             return;
         }
 
-        if (!s.MacMenuBar) return;
+        if (!IsActive) return;
+        ApplyTaskbar();
         if (_barHeight != s.MenuBarHeight) RefreshWall();
         _barHeight = s.MenuBarHeight;
         foreach (var bar in _bars) bar.ApplySettings();
+        _dock?.ApplySettings();
     }
 
     /// <summary>Ekranlar değişince veya parça açılıp kapanınca her şeyi baştan kurar.</summary>
     public void Rebuild()
     {
         Popups.Close();
-        CloseBars();
+        CloseAll();
         var s = Island.Settings;
         (_language, _barHeight) = (s.Language, s.MenuBarHeight);
-        if (!s.MacMenuBar)
-        {
-            Network.Dispose();
-            return;
-        }
+        if (s.MacMenuBar) Network.Start();
+        else Network.Dispose();
+        ApplyTaskbar();
+        if (!s.MacMenuBar && !s.MacDock) return;
 
-        Network.Start();
         ActiveApp.Update();
-        foreach (var monitor in Native.Monitors())
+        var monitors = Native.Monitors();
+        if (s.MacMenuBar) OpenBars(monitors);
+        if (s.MacDock && (monitors.FirstOrDefault(m => m.Primary) ?? monitors.FirstOrDefault()) is { } primary) OpenDock(primary);
+        Fullscreen(_fullscreen, true);
+        Stack();
+    }
+
+    private void OpenBars(List<MonitorInfo> monitors)
+    {
+        foreach (var monitor in monitors)
         {
             Safe.Run("Menü çubuğu açma", () =>
             {
@@ -75,21 +88,47 @@ internal sealed class MacShell : IDisposable
                 bar.ApplySettings();
             });
         }
-
-        Fullscreen(_fullscreen, true);
-        Stack();
     }
+
+    private void OpenDock(MonitorInfo monitor) => Safe.Run("Dock açma", () =>
+    {
+        if (Island.Settings.DockPins is null)
+        {
+            Island.Settings.DockPins = TaskbarPins.Read();
+            Island.Store.Save();
+        }
+
+        _dock = new DockWindow(this, monitor);
+        _dock.Wall(Backdrop.FromWallpaper(monitor));
+        _dock.Show();
+        _dock.ApplySettings();
+    });
+
+    /// <summary>Dock yoksa görev çubuğu asla gizli kalmaz.</summary>
+    private void ApplyTaskbar() => Safe.Run("Görev çubuğu", () =>
+    {
+        if (Island.Settings is { MacDock: true, HideTaskbar: true }) Taskbar.Hide();
+        else Taskbar.Dispose();
+    });
 
     public void RefreshWall()
     {
         foreach (var bar in _bars) Safe.Run("Duvar kâğıdı", () => bar.Wall(Backdrop.FromWallpaper(bar.Monitor)));
+        if (_dock is { } dock) Safe.Run("Duvar kâğıdı", () => dock.Wall(Backdrop.FromWallpaper(dock.Monitor)));
     }
 
-    public void OnForeground() => ActiveApp.Update();
+    public void OnForeground()
+    {
+        ActiveApp.Update();
+        Taskbar.Refresh();
+        _dock?.Update();
+    }
 
     public void OnSecond()
     {
         foreach (var bar in _bars) bar.UpdateClock();
+        Safe.Run("Görev çubuğu", Taskbar.Refresh);
+        _dock?.OnSecond();
     }
 
     /// <summary>Tam ekran uygulamanın olduğu ekranda çubuk kalkar.</summary>
@@ -98,12 +137,14 @@ internal sealed class MacShell : IDisposable
         if (monitor == _fullscreen && !force) return;
         _fullscreen = monitor;
         foreach (var bar in _bars) bar.Visibility = bar.Monitor.Handle == monitor ? Visibility.Hidden : Visibility.Visible;
+        if (_dock is { } dock) dock.Visibility = dock.Monitor.Handle == monitor ? Visibility.Hidden : Visibility.Visible;
         if (monitor != 0) Popups.Close();
     }
 
     /// <summary>Çubuk her zaman üstte ama adanın altında durur.</summary>
     public void Stack()
     {
+        if (_dock is { Handle: not 0 } dock && !Taskbar.IsPeeking) Native.KeepOnTop(dock.Handle);
         foreach (var bar in _bars)
         {
             if (bar.Handle == 0) continue;
@@ -132,7 +173,8 @@ internal sealed class MacShell : IDisposable
     public void Dispose()
     {
         Popups.Dispose();
-        CloseBars();
+        CloseAll();
+        Safe.Run("Görev çubuğu", Taskbar.Dispose);
         Network.Dispose();
     }
 
@@ -141,8 +183,10 @@ internal sealed class MacShell : IDisposable
         foreach (var bar in _bars) bar.UpdateStatus();
     }
 
-    private void CloseBars()
+    private void CloseAll()
     {
+        if (_dock is { } dock) Safe.Run("Dock kapatma", dock.Close);
+        _dock = null;
         foreach (var bar in _bars) Safe.Run("Menü çubuğu kapatma", bar.Close);
         _bars.Clear();
     }

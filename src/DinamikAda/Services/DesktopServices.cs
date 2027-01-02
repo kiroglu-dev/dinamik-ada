@@ -177,14 +177,21 @@ public sealed record AppInfo(string Key, string Name, string Path, bool IsStore)
 {
     public bool IsExplorer => Path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Uygulamayı yeniden açmak ve simgesini okumak için.</summary>
+    public string LaunchTarget => IsStore ? @"shell:AppsFolder\" + Key : Path;
+
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase);
 
     public static AppInfo? Of(nint hwnd)
     {
         if (hwnd == 0) return null;
-        var path = Desktop.ProcessPath(Desktop.OwnerPid(hwnd));
+        var pid = Desktop.OwnerPid(hwnd);
+        var path = Desktop.ProcessPath(pid);
         if (Native.ClassName(hwnd) == "ApplicationFrameWindow" && Desktop.AppId(hwnd) is { Length: > 0 } id)
             return new AppInfo(id, Desktop.Title(hwnd).Split(" - ")[^1], path, true);
+        // Paket klasörünün adında sürüm numarası vardır, güncellemeden sonra da aynı uygulama sayılsın.
+        if (path.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && Desktop.PackagedAppId(pid) is { Length: > 0 } package)
+            return new AppInfo(package, NameOf(path), path, true);
         return path.Length == 0 ? null : new AppInfo(path, NameOf(path), path, false);
     }
 

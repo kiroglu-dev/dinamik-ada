@@ -32,6 +32,19 @@ public partial class App : Application
             Environment.Exit(0);
         }
 
+        if (e.Args is ["--guard", var pid, var root])
+        {
+            // Uygulama çökerse görev çubuğunu geri getiren koruma süreci.
+            TaskbarService.Guard(int.Parse(pid), root);
+            Environment.Exit(0);
+        }
+
+        if (e.Args is ["--restore-taskbar"])
+        {
+            TaskbarService.Restore(AppPaths.Root, null);
+            Environment.Exit(0);
+        }
+
         DispatcherUnhandledException += OnUiException;
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Crash(a.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, a) =>

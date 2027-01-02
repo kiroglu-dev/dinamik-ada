@@ -430,6 +430,19 @@ public sealed class SettingsWindow : Window
             S.MacMenuBar, (s, v) => s.SetMenuBar(v));
         Range(Loc.T("Yükseklik", "Height"), 28, 40, S.MenuBarHeight, 1, Pixels, (s, v) => s.MenuBarHeight = v);
         Toggle(Loc.T("Pil yüzdesi", "Battery percentage"), null, S.MenuBarBatteryPercent, (s, v) => s.MenuBarBatteryPercent = v);
+
+        Header("Dock");
+        Toggle(Loc.T("Dock'u göster", "Show the Dock"),
+            Loc.T("Ana ekranın altında durur. İlk açılışta görev çubuğuna sabitlediğin uygulamaları alır; simgeleri sürükleyerek sıralayabilirsin.",
+                "Sits at the bottom of the main display. It starts with the apps pinned to your taskbar; drag icons to reorder them."),
+            S.MacDock, (s, v) => s.MacDock = v);
+        Toggle(Loc.T("Windows görev çubuğunu gizle", "Hide the Windows taskbar"),
+            Loc.T("Dock kapanınca, uygulamadan çıkınca veya uygulama çökünce görev çubuğu kendiliğinden geri gelir.",
+                "The taskbar comes back by itself when the Dock is turned off, or when the app quits or crashes."),
+            S.HideTaskbar, (s, v) => s.HideTaskbar = v);
+        Range(Loc.T("Simge boyu", "Icon size"), 32, 80, S.DockSize, 2, Pixels, (s, v) => s.DockSize = v);
+        Range(Loc.T("Büyütme", "Magnification"), 1, 2, S.DockMagnify, 0.1, v => v <= 1 ? Loc.T("Kapalı", "Off") : v.ToString("0.0", Loc.Culture) + "x", (s, v) => s.DockMagnify = v);
+        Toggle(Loc.T("Otomatik gizle", "Hide automatically"), Loc.T("Fareyi ekranın en altına götürünce açılır.", "Move the pointer to the bottom edge to bring it back."), S.DockAutoHide, (s, v) => s.DockAutoHide = v);
     }
 
     private void BuildAbout()

@@ -46,7 +46,7 @@ internal sealed class MenuBarWindow : Window
     private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
     private readonly StatusIcon _network = new(StatusGlyph.Wifi), _battery = new(StatusGlyph.Battery);
     private readonly TextBlock _percent = MacStyle.Text("", 12), _clock = MacStyle.Text("", weight: FontWeights.Medium);
-    private readonly Item _batteryItem;
+    private readonly Item _batteryItem, _trayItem;
     private Desktop.AppBar? _bar;
     private Native.RECT _rect;
     private bool _closed;
@@ -70,8 +70,10 @@ internal sealed class MenuBarWindow : Window
         _percent.Margin = new Thickness(0, 0, 5, 0);
         _clock.Padding = new Thickness(0, 0, 0, 1);
         _batteryItem = new Item(new StackPanel { Orientation = Orientation.Horizontal, Children = { _percent, _battery } }, Loc.T("Pil", "Battery"), 7) { Menu = shell.Menus.Battery };
+        _trayItem = new Item(new StatusIcon(StatusGlyph.Tray), Loc.T("Bildirim alanı", "System tray"), 7) { Press = _ => shell.Taskbar.Peek() };
         foreach (var item in new[]
                  {
+                     _trayItem,
                      _batteryItem,
                      new Item(_network, Loc.T("Ağ", "Network"), 7) { Menu = shell.Menus.Network },
                      new Item(new StatusIcon(StatusGlyph.Search), Loc.T("Ara", "Search"), 7) { Press = _ => shell.OpenSearch() },
@@ -148,6 +150,7 @@ internal sealed class MenuBarWindow : Window
     {
         var power = _shell.Island.Power;
         _batteryItem.Visibility = power.HasBattery ? Visibility.Visible : Visibility.Collapsed;
+        _trayItem.Visibility = _shell.Taskbar.IsHidden ? Visibility.Visible : Visibility.Collapsed;
         _battery.Set(StatusGlyph.Battery, power.Ratio, power.PluggedIn);
         _percent.Text = Loc.Percent(power.Ratio);
         _percent.Visibility = _shell.Island.Settings.MenuBarBatteryPercent ? Visibility.Visible : Visibility.Collapsed;

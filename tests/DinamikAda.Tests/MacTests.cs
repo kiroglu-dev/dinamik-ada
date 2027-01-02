@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using DinamikAda.Core;
 using DinamikAda.Services;
 using Xunit;
@@ -73,6 +73,77 @@ public class MacTests
         Assert.Null(s.ModeBeforeMac);
         Assert.Null(s.IdleBeforeMac);
         Assert.Equal(32, new Settings { MenuBarHeight = double.NaN }.Normalize().MenuBarHeight);
+    }
+
+    [Fact]
+    public void Dock_rests_centered_and_grows_around_the_pointer()
+    {
+        double[] widths = [50, 50, 20, 50, 50];
+        bool[] grows = [true, true, false, true, true];
+        var rest = DockLayout.Arrange(widths, grows, 48, 1.5, null);
+        Assert.Equal(-110, rest[0].Left, 6);
+        Assert.Equal(110, rest[^1].Left + rest[^1].Width, 6);
+
+        var open = DockLayout.Arrange(widths, grows, 48, 1.5, -35); // İkinci simgenin tam ortası.
+        Assert.Equal(1.5, open[1].Scale, 6);
+        Assert.Equal(-35, open[1].Center, 6);
+        Assert.Equal(1, open[2].Scale);
+        Assert.Equal(open[0].Scale, DockLayout.Arrange(widths, grows, 48, 1.5, -35)[0].Scale);
+        for (var i = 1; i < open.Length; i++) Assert.Equal(open[i - 1].Left + open[i - 1].Width, open[i].Left, 6);
+        Assert.Empty(DockLayout.Arrange([], [], 48, 1.5, 0));
+    }
+
+    [Fact]
+    public void Dock_moves_smoothly_with_the_pointer()
+    {
+        var widths = Enumerable.Repeat(54.0, 9).ToArray();
+        var grows = Enumerable.Repeat(true, 9).ToArray();
+        DockCell[]? last = null;
+        for (var x = -260.0; x <= 260; x++)
+        {
+            var cells = DockLayout.Arrange(widths, grows, 50, 2, x);
+            if (last is not null)
+                for (var i = 0; i < cells.Length; i++) Assert.InRange(Math.Abs(cells[i].Left - last[i].Left), 0, 4);
+            last = cells;
+        }
+    }
+
+    [Fact]
+    public void Dock_pin_matches_apps_started_by_an_updater()
+    {
+        var pin = new DockPin { Key = @"C:\Apps\Discord\Update.exe" };
+        Assert.True(pin.Matches(@"c:\apps\discord\app-1.2\Discord.exe"));
+        Assert.False(pin.Matches(@"C:\Apps\Slack\slack.exe"));
+        Assert.True(new DockPin { Key = @"C:\A\b.exe" }.Matches(@"c:\a\B.EXE"));
+        Assert.False(new DockPin { Key = @"C:\A\b.exe" }.Matches(@"C:\A\c.exe"));
+    }
+
+    [Fact]
+    public void Broken_dock_values_are_repaired()
+    {
+        var pin = new DockPin { Key = "a", Target = "a" };
+        var s = new Settings { DockSize = 5, DockMagnify = 9, DockPins = [pin, null!, new DockPin(), new DockPin { Key = "A", Target = "x" }] }.Normalize();
+        Assert.Equal((32, 2), (s.DockSize, s.DockMagnify));
+        Assert.Equal([pin], s.DockPins);
+        Assert.Null(new Settings().Normalize().DockPins);
+    }
+
+    [Theory]
+    [InlineData("12 1", 12, true)]
+    [InlineData("7 0\r\n", 7, false)]
+    [InlineData("bozuk", null, false)]
+    public void Taskbar_state_is_read_back(string text, int? pid, bool autoHide)
+    {
+        var root = Directory.CreateTempSubdirectory("dinamikada-test").FullName;
+        Assert.Null(TaskbarService.ReadState(root));
+        File.WriteAllText(Path.Combine(root, "taskbar.state"), text);
+        var state = TaskbarService.ReadState(root);
+        Assert.Equal(pid, state?.Pid);
+        if (state is not null) Assert.Equal(autoHide, state.Value.AutoHide);
+        // Çubuğu başka bir kopya gizlediyse dokunulmaz.
+        TaskbarService.Restore(root, -1);
+        Assert.True(File.Exists(Path.Combine(root, "taskbar.state")));
+        Directory.Delete(root, true);
     }
 
     [Fact]

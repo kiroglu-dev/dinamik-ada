@@ -572,7 +572,7 @@ public sealed class IslandController : IDisposable
 
     private void OnPreference(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.Desktop) Ui.Post(_mac.RefreshWall);
+        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.General) Ui.Post(_mac.RefreshWall);
         if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
             Ui.Post(() => { foreach (var window in _windows) window.ApplySettings(); });
     }

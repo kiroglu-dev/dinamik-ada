@@ -74,12 +74,31 @@ internal static class IconService
 
     private static BitmapSource? Read(string target)
     {
-        if (SHCreateItemFromParsingName(target, 0, typeof(IShellItemImageFactory).GUID, out var item) != 0 || item is null) return null;
+        var created = SHCreateItemFromParsingName(target, 0, typeof(IShellItemImageFactory).GUID, out var item);
+        if (created != 0 || item is null)
+        {
+            Log.Info($"Simge bulunamadı ({created:X8}): {Path.GetFileName(target)}");
+            return null;
+        }
+
         nint handle = 0;
         try
         {
             // 4: küçük resim değil simge, 1: daha büyüğü de olur.
-            if (item.GetImage(new SIZE { Width = Size, Height = Size }, 4 | 1, out handle) != 0 || handle == 0) return null;
+            var result = item.GetImage(new SIZE { Width = Size, Height = Size }, 4 | 1, out handle);
+            // E_PENDING: Windows simgeyi ilk kez hazırlıyor, birazdan hazır olur.
+            for (var attempt = 0; attempt < 15 && result == unchecked((int)0x8000000A); attempt++)
+            {
+                Thread.Sleep(200);
+                result = item.GetImage(new SIZE { Width = Size, Height = Size }, 4 | 1, out handle);
+            }
+
+            if (result != 0 || handle == 0)
+            {
+                Log.Info($"Simge okunamadı ({result:X8}): {Path.GetFileName(target)}");
+                return null;
+            }
+
             GetObject(handle, Marshal.SizeOf<BITMAP>(), out var bitmap);
             var (w, h) = (bitmap.Width, Math.Abs(bitmap.Height));
             if (w <= 0 || h <= 0) return null;

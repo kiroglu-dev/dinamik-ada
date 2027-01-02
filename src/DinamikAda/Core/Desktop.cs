@@ -72,6 +72,7 @@ public static class Desktop
     [DllImport("kernel32.dll")] private static extern nint OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int GetApplicationUserModelId(nint process, ref int size, StringBuilder id);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandleW(string? name);
     [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint dc);
@@ -175,6 +176,23 @@ public static class Desktop
             var size = 1024;
             var path = new StringBuilder(size);
             return QueryFullProcessImageNameW(process, 0, path, ref size) ? path.ToString() : "";
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    /// <summary>Mağaza paketinden çalışan sürecin uygulama kimliği, değilse boş.</summary>
+    public static string PackagedAppId(uint pid)
+    {
+        var process = OpenProcess(0x1000, false, pid);
+        if (process == 0) return "";
+        try
+        {
+            var size = 512;
+            var id = new StringBuilder(size);
+            return GetApplicationUserModelId(process, ref size, id) == 0 ? id.ToString() : "";
         }
         finally
         {

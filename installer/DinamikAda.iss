@@ -49,7 +49,10 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "DinamikAda"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
+; Güncelleme açık uygulamayı zorla kapatmış olabilir, gizli görev çubuğu geri gelsin.
+Filename: "{app}\DinamikAda.exe"; Parameters: "--restore-taskbar"; Flags: runhidden
 Filename: "{app}\DinamikAda.exe"; Description: "{cm:LaunchProgram,Dinamik Ada}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/im DinamikAda.exe /f"; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "{app}\DinamikAda.exe"; Parameters: "--restore-taskbar"; Flags: runhidden; RunOnceId: "RestoreTaskbar"

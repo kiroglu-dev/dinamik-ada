@@ -68,6 +68,19 @@ public sealed class Settings
     public double MenuBarHeight { get; set; } = 32;
     public bool MenuBarBatteryPercent { get; set; } = true;
 
+    public bool MacDock { get; set; }
+    public double DockSize { get; set; } = 52;
+
+    /// <summary>İmlecin altındaki simgenin kaç katına çıkacağı. 1 ise büyütme yoktur.</summary>
+    public double DockMagnify { get; set; } = 1.5;
+    public bool DockAutoHide { get; set; }
+
+    /// <summary>Dock açıkken Windows görev çubuğu gizlensin mi?</summary>
+    public bool HideTaskbar { get; set; } = true;
+
+    /// <summary>Boşsa (null) Dock ilk açılışta görev çubuğuna sabitlenmiş uygulamaları alır.</summary>
+    public List<DockPin>? DockPins { get; set; }
+
     /// <summary>Menü çubuğu kapatılınca geri dönülecek ada görünümü.</summary>
     public IslandMode? ModeBeforeMac { get; set; }
     public IdleContent? IdleBeforeMac { get; set; }
@@ -140,6 +153,9 @@ public sealed class Settings
         Roundness = Clamp(Roundness, 0.4, 1.6, 1);
         NotchExtra = Clamp(NotchExtra, 0, 100, 24);
         MenuBarHeight = Clamp(MenuBarHeight, 28, 40, 32);
+        DockSize = Clamp(DockSize, 32, 80, 52);
+        DockMagnify = Clamp(DockMagnify, 1, 2, 1.5);
+        if (DockPins is not null) DockPins = [.. DockPins.Where(p => p is { Key.Length: > 0, Target.Length: > 0 }).DistinctBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Take(40)];
         if (ModeBeforeMac is { } mode && !Enum.IsDefined(mode)) ModeBeforeMac = null;
         if (IdleBeforeMac is { } idle && !Enum.IsDefined(idle)) IdleBeforeMac = null;
         HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 1000);
