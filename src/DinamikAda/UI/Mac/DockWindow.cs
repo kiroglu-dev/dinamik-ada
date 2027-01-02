@@ -40,6 +40,11 @@ internal sealed class DockView : FrameworkElement
 
     private DockCell[] _cells = [];
 
+    public DockView() => RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+
+    /// <summary>Bir birime düşen ekran pikseli. Ekran görüntüsü araçları elle verir.</summary>
+    internal double? Density { get; set; }
+
     public List<DockItem> Items { get; } = [];
     public double Size { get; set; } = 52;
     public double Max { get; set; } = 1.5;
@@ -124,6 +129,7 @@ internal sealed class DockView : FrameworkElement
         dc.DrawRoundedRectangle(null, new Pen(Theme.Brush(Color.FromArgb((byte)(Dark ? 0x38 : 0x88), 0xFF, 0xFF, 0xFF)), 1), inner, radius - 0.9, radius - 0.9);
 
         var ink = Dark ? Colors.White : Colors.Black;
+        var density = Density ?? VisualTreeHelper.GetDpi(this).PixelsPerDip;
         for (var i = 0; i < Items.Count; i++)
         {
             var item = Items[i];
@@ -144,7 +150,13 @@ internal sealed class DockView : FrameworkElement
                 box.Y -= 4 * phase * (1 - phase) * Size * 0.5;
             }
 
-            if (item.Icon is { } icon) dc.DrawImage(icon, box);
+            if (item.Icon is BitmapSource picture && Magnify == 0 && item.Grow == 1 && !IsBouncing(item))
+            {
+                // Dururken tam piksele oturur, böylece bulanıklaşmaz.
+                var pixels = (int)Math.Round(box.Width * density);
+                dc.DrawImage(IconService.Sharp(picture, pixels), new Rect(Math.Round(box.X * density) / density, Math.Round(box.Y * density) / density, pixels / density, pixels / density));
+            }
+            else if (item.Icon is { } icon) dc.DrawImage(icon, box);
             else dc.DrawGeometry(Theme.Brush(MacStyle.WithAlpha(ink, 0x18)), null, MacStyle.Squircle(Rect.Inflate(box, -box.Width * 0.05, -box.Height * 0.05)));
         }
 
@@ -189,7 +201,7 @@ internal sealed class DockWindow : Window
     private Native.RECT _rect;
     private Backdrop? _backdrop;
     private TimeSpan _last;
-    private bool _animating, _closed, _over, _peeking, _trashFull;
+    private bool _animating, _closed, _over, _peeking, _trashFull, _iconsDark = MacStyle.IsDark;
     private DockItem? _pressed;
     private Point _pressedAt;
     private bool _dragging;
@@ -235,7 +247,7 @@ internal sealed class DockWindow : Window
 
     public void ApplySettings()
     {
-        View.Dark = MacStyle.IsDark;
+        ApplyTheme();
         Fit();
         Place();
         Update();
@@ -245,8 +257,28 @@ internal sealed class DockWindow : Window
     public void Wall(Backdrop backdrop)
     {
         _backdrop = backdrop;
-        View.Dark = MacStyle.IsDark;
+        ApplyTheme();
         View.InvalidateVisual();
+    }
+
+    private void ApplyTheme()
+    {
+        View.Dark = MacStyle.IsDark;
+        if (_iconsDark == View.Dark) return;
+        _iconsDark = View.Dark;
+        ReloadIcons();
+        // Windows yeni temanın simgelerini hemen hazırlamayabilir, kısa süre sonra bir kez daha bakılır.
+        Safe.Forget("Tema simgeleri", async () =>
+        {
+            await Task.Delay(2500);
+            if (!_closed) ReloadIcons();
+        });
+    }
+
+    private void ReloadIcons()
+    {
+        IconService.Reset();
+        foreach (var item in View.Items) LoadIcon(item);
     }
 
     /// <summary>Bildirim alanına bakılırken Dock çekilir ki görev çubuğunu örtmesin.</summary>
@@ -379,7 +411,7 @@ internal sealed class DockWindow : Window
         var target = item.IsExplorer ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe") : Runnable(item);
         IconService.Load(target, icon =>
         {
-            item.Icon = icon;
+            item.Icon = icon ?? item.Icon;
             View.InvalidateVisual();
         }, item.Kind == DockKind.App);
     }
@@ -499,6 +531,13 @@ internal sealed class DockWindow : Window
 
     private void OnMove(Point at)
     {
+        // Gölge de fare olayı üretir. Orada büyüyüp hemen küçülmek Dock'u sarsardı.
+        if (!_fake && !_dragging && !MenuOpen && !IsOver(at))
+        {
+            if (_over) Leave();
+            return;
+        }
+
         if (!_over)
         {
             _over = true;
@@ -557,13 +596,23 @@ internal sealed class DockWindow : Window
     private void Track()
     {
         if (_fake || _dragging || MenuOpen || !Native.GetCursorPos(out var p) || PresentationSource.FromVisual(View) is null) return;
-        var at = View.PointFromScreen(new Point(p.X, p.Y));
+        if (!IsOver(View.PointFromScreen(new Point(p.X, p.Y)))) Leave();
+    }
+
+    /// <summary>Fare Dock'un üstünde mi? Gölge sayılmaz.</summary>
+    private bool IsOver(Point at)
+    {
         var plate = View.Plate;
         plate.Inflate(2, 0);
-        var inside = (plate.Contains(new Point(at.X, Math.Min(at.Y, plate.Bottom - 1))) && at.Y >= plate.Top) || View.At(at) is not null
-                     || (Edge.Visibility == Visibility.Visible && at.Y >= View.ActualHeight - 3 && Math.Abs(at.X - View.ActualWidth / 2) < View.ActualWidth / 2);
-        if (inside) return;
-        Leave();
+        return (plate.Contains(new Point(at.X, Math.Min(at.Y, plate.Bottom - 1))) && at.Y >= plate.Top) || View.At(at) is not null
+               || (Edge.Visibility == Visibility.Visible && at.Y >= View.ActualHeight - 3 && Math.Abs(at.X - View.ActualWidth / 2) < View.ActualWidth / 2);
+    }
+
+    /// <summary>Geliştirici araçları için: fare olayı verilen noktaya gelmiş gibi davranır, Dock'un büyüyüp büyümeyeceğini döner.</summary>
+    internal bool Touch(Point at)
+    {
+        OnMove(at);
+        return _over;
     }
 
     internal void Leave()

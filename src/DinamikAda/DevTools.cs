@@ -16,6 +16,7 @@ namespace DinamikAda;
 /// <summary>
 /// Geliştirici araçları. Gerçek ayarlara dokunmaz, örnek verilerle çalışır.
 /// --shots KLASÖR [island|mac]: bütün tasarımların ve sekmelerin resmini çizer (README görselleri de böyle üretilir). İki yarısı aynı anda ayrı ayrı çalıştırılabilir.
+/// --shots KLASÖR icons: kurulu uygulamaların simgelerini Dock boyunda, üç kat büyütülmüş çizer. Kişisel bilgi içerir, paylaşılmaz.
 /// --bench SANİYE RAPOR [software] [motion]: ses dalgası (motion ile açılıp kapanma) sırasında yükü ölçer.
 /// --load SANİYE RAPOR: gerçek servislerle çalışır, özellikleri sırayla açıp her birinin yükünü ölçer.
 /// --stress SANİYE RAPOR: adayı hızla rastgele durumlara sokar, hata ve kaynak sızıntısı arar.
@@ -35,8 +36,12 @@ internal static class DevTools
             try
             {
                 Directory.CreateDirectory(AppPaths.Root);
-                if (!args.Contains("mac")) IslandShots(args[1]);
-                if (!args.Contains("island")) MacShots(args[1]);
+                if (args.Contains("icons")) IconShots(args[1]);
+                else
+                {
+                    if (!args.Contains("mac")) IslandShots(args[1]);
+                    if (!args.Contains("island")) MacShots(args[1]);
+                }
             }
             catch (Exception e)
             {
@@ -190,6 +195,42 @@ internal static class DevTools
 
     }
 
+    private static void IconShots(string folder)
+    {
+        const int size = 42, columns = 14, cell = size + 8, zoom = 3;
+        Directory.CreateDirectory(folder);
+        var catalog = new AppCatalog();
+        catalog.Refresh();
+        void Wait(Func<bool> done)
+        {
+            for (var until = Environment.TickCount64 + 20000; !done() && Environment.TickCount64 < until; Thread.Sleep(20)) Settle(null);
+        }
+
+        Wait(() => catalog.Apps.Count > 0);
+        var icons = new ImageSource?[catalog.Apps.Count];
+        var left = icons.Length;
+        for (var i = 0; i < icons.Length; i++)
+        {
+            var at = i;
+            IconService.Load(catalog.Apps[i].Icon, image => { icons[at] = image; left--; });
+        }
+
+        Wait(() => left == 0);
+        var (w, h) = (columns * cell, (icons.Length + columns - 1) / columns * cell);
+        var sheet = new DrawingVisual();
+        using (var dc = sheet.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x50, 0x40, 0x70), Color.FromRgb(0xD8, 0xD8, 0xE0), 0), null, new Rect(0, 0, w, h));
+            for (var i = 0; i < icons.Length; i++)
+                if (icons[i] is BitmapSource icon) dc.DrawImage(IconService.Sharp(icon, size), new Rect(i % columns * cell + 4, i / columns * cell + 4, size, size));
+        }
+
+        var big = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(big, BitmapScalingMode.NearestNeighbor);
+        using (var dc = big.RenderOpen()) dc.DrawImage(Bitmap(sheet, w, h, 1), new Rect(0, 0, w * zoom, h * zoom));
+        Save(folder, "icons", Bitmap(big, w * zoom, h * zoom, 1));
+    }
+
     private static void MacShots(string folder)
     {
         foreach (var dark in new[] { true, false })
@@ -310,6 +351,7 @@ internal static class DevTools
         Settle(island.Root);
 
         var dock = new DockWindow(shell, DemoMonitor);
+        dock.View.Density = ShotScale;
         var (dockX, dockY) = ((DemoMonitor.Width - dock.View.Width) / 2, DemoMonitor.Height - dock.View.Height);
         dock.View.Glass = area => backdrop.Brush(new Rect(area.X + dockX, area.Y + dockY, area.Width, area.Height));
         dock.Wall(backdrop);
@@ -483,6 +525,36 @@ internal static class DevTools
         steps.Add(("island-open", () => { if (controller.Mac.Overlay is not null) Log.Error("Ada açılınca arama kapanmadı"); }));
         steps.Add(("island-popup", () => controller.Mac.Bars[0].PressControls()));
         steps.Add(("island-closed", () => { if (controller.Windows.Any(w => w.IsExpanded)) Log.Error("Menü açılınca ada kapanmadı"); controller.Mac.Popups.Close(); }));
+        void DockTheme(bool? dark)
+        {
+            // Windows teması değişmez, yalnızca bizim pencereler öyleymiş gibi davranır.
+            MacStyle.ForceDark = dark;
+            controller.Mac.RefreshWall();
+        }
+
+        steps.Add(("dock-theme-light", () => DockTheme(false)));
+        steps.Add(("dock-theme-light-wait", () => { }));
+        steps.Add(("dock-theme-dark", () => DockTheme(true)));
+        for (var i = 0; i < 6; i++) steps.Add(("dock-theme-dark-wait", () => { }));
+        steps.Add(("dock-theme-back", () =>
+        {
+            if (dock.View.Items.Any(i => i.Kind != DockKind.Line && i.Icon is null)) Log.Error("Tema değişince simge kayboldu");
+            else Log.Info("Tema değişince simgeler yerinde");
+            DockTheme(null);
+        }));
+        steps.Add(("dock-edge", () =>
+        {
+            dock.Leave();
+            var (plate, y) = (dock.View.Plate, dock.View.Plate.Top + dock.View.PlateHeight / 2);
+            foreach (var (name, x, top, over) in new[]
+                     {
+                         ("sağ gölge", plate.Right + 7, y, false), ("sol gölge", plate.Left - 7, y, false), ("üst gölge", plate.Left + plate.Width / 2, plate.Top - 7, false),
+                         ("sağ kenar", plate.Right - 2, y, true), ("sağ kenardan gölgeye", plate.Right + 7, y, false), ("sol kenar", plate.Left + 2, y, true),
+                     })
+                if (dock.Touch(new Point(x, top)) != over) Log.Error($"Dock kenarı: {name}");
+            dock.Leave();
+            Log.Info("Dock kenarları denendi");
+        }));
         steps.Add(("dock", () => dock.Point(3)));
         steps.Add(("dock-hover", () => dock.OpenMenuAt(3)));
         steps.Add(("dock-menu", () => { controller.Mac.Popups.Close(); dock.Leave(); }));

@@ -211,6 +211,7 @@ internal sealed class AppMenus(MacShell shell)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { /* Yalnızca adı gösterilir. */ }
 
         var image = new Image { Width = 84, Height = 84, Margin = new Thickness(0, 0, 0, 12) };
+        global::System.Windows.Media.RenderOptions.SetBitmapScalingMode(image, global::System.Windows.Media.BitmapScalingMode.HighQuality);
         IconService.Load(app.IsStore ? @"shell:AppsFolder\" + app.Key : app.Path, icon => image.Source = icon);
         var panel = new StackPanel { Width = 260, Margin = new Thickness(20, 24, 20, 24), Children = { image } };
         foreach (var (text, size, weight, brush) in new[] { (app.Name, 15.0, FontWeights.Bold, "Fg"), (version.Length > 0 ? Loc.T($"Sürüm {version}", $"Version {version}") : "", 11.5, FontWeights.Normal, "Fg"), (copyright, 10.5, FontWeights.Normal, "FgDim") })

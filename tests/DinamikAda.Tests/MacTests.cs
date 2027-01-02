@@ -109,6 +109,17 @@ public class MacTests
     }
 
     [Fact]
+    public void Dock_end_stays_put_when_the_pointer_goes_past_it()
+    {
+        var widths = Enumerable.Repeat(54.0, 9).ToArray();
+        var grows = Enumerable.Repeat(true, 9).ToArray();
+        var end = DockLayout.Arrange(widths, grows, 50, 1.5, 243);
+        Assert.Equal(243, end[^1].Left + end[^1].Width, 6);
+        Assert.Equal(end, DockLayout.Arrange(widths, grows, 50, 1.5, 300));
+        Assert.Equal(-243, DockLayout.Arrange(widths, grows, 50, 1.5, -300)[0].Left, 6);
+    }
+
+    [Fact]
     public void Dock_pin_matches_apps_started_by_an_updater()
     {
         var pin = new DockPin { Key = @"C:\Apps\Discord\Update.exe" };
@@ -498,5 +509,44 @@ public class MacTests
         Assert.Equal(new Int32Rect(4, 6, 10, 10), box);
         Assert.Equal(1, coverage);
         Assert.Equal(0, IconService.Measure(new byte[400], 10, 10).Box.Width);
+    }
+
+    [Fact]
+    public void White_logo_gets_a_dark_tile()
+    {
+        static byte[] Dot(byte blue, byte green, byte red)
+        {
+            var p = new byte[64 * 64 * 4];
+            for (var y = 0; y < 64; y++)
+                for (var x = 0; x < 64; x++)
+                    if ((x - 32) * (x - 32) + (y - 32) * (y - 32) < 600) (p[(y * 64 + x) * 4], p[(y * 64 + x) * 4 + 1], p[(y * 64 + x) * 4 + 2], p[(y * 64 + x) * 4 + 3]) = (blue, green, red, 255);
+            return p;
+        }
+
+        // Karonun sol kenarına yakın, logonun dışında kalan bir nokta.
+        static byte Plate(byte[] pixels)
+        {
+            var tile = IconService.Tile(System.Windows.Media.Imaging.BitmapSource.Create(64, 64, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, pixels, 64 * 4));
+            var one = new byte[4];
+            tile.CopyPixels(new Int32Rect(24, 128, 1, 1), one, 4, 0);
+            return one[1];
+        }
+
+        Assert.True(Plate(Dot(255, 255, 255)) < 80);
+        Assert.True(Plate(Dot(0, 0, 0)) > 200);
+        Assert.True(Plate(Dot(80, 200, 30)) > 200);
+        Assert.False(IconService.IsWhite(new byte[400]));
+    }
+
+    [Fact]
+    public void Resampled_icon_keeps_flat_color_and_valid_alpha()
+    {
+        var flat = Enumerable.Repeat(new byte[] { 10, 90, 170, 255 }, 64 * 64).SelectMany(p => p).ToArray();
+        Assert.All(IconService.Resample(flat, 64, 64, 21, 21).Chunk(4), p => Assert.Equal(new byte[] { 10, 90, 170, 255 }, p));
+        var edge = new byte[64 * 64 * 4];
+        for (var i = 0; i < edge.Length; i++) edge[i] = (byte)(i / 4 % 64 < 30 ? 255 : 0);
+        var small = IconService.Resample(edge, 64, 64, 21, 21);
+        Assert.All(small.Chunk(4), p => Assert.True(p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]));
+        Assert.Equal((255, 0), (small[3], small[20 * 4 + 3]));
     }
 }
