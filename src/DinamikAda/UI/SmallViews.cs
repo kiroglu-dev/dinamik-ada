@@ -148,6 +148,7 @@ public sealed class CompactView : Grid, IDisposable
                 break;
         }
 
+        Height = _c.Settings.CompactHeight;
         Width = width + _c.Settings.SideExtra + (camera || microphone ? 16 : 0) + (camera && microphone ? 10 : 0);
         UpdateText();
     }

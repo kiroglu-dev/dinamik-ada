@@ -71,6 +71,7 @@ public sealed class SettingsWindow : Window
             ("\uE74C", Loc.T("Özellikler", "Features"), BuildModules),
             ("\uE787", Loc.T("Takvim ve süre", "Calendar & timer"), BuildTime),
             ("\uE99A", Loc.T("Yapay zekâ", "AI"), BuildAgents),
+            ("\uE7F4", Loc.T("macOS görünümü", "macOS look"), BuildMac),
             ("\uE946", Loc.T("Hakkında", "About"), BuildAbout),
         };
         for (var i = 0; i < sections.Length; i++)
@@ -416,6 +417,19 @@ public sealed class SettingsWindow : Window
         about.TextWrapping = TextWrapping.Wrap;
         about.Margin = new Thickness(0, 0, 0, 10);
         _page.Children.Add(about);
+    }
+
+    private void BuildMac()
+    {
+        Note(Loc.T("Masaüstünü macOS gibi gösterir. Her parça ayrı açılıp kapanır, kapatınca Windows eski haline döner.",
+            "Makes the desktop look like macOS. Each part can be turned on separately, and Windows goes back to normal when you turn it off."));
+        Header(Loc.T("Menü çubuğu", "Menu bar"));
+        Toggle(Loc.T("Menü çubuğunu göster", "Show the menu bar"),
+            Loc.T("Bütün ekranların üstünde durur. Ada, MacBook çentiği olur. Menülerdeki komutlar öndeki uygulamaya kısayol olarak gönderilir.",
+                "Sits at the top of every display and turns the island into a MacBook notch. Menu commands are sent to the front app as shortcuts."),
+            S.MacMenuBar, (s, v) => s.SetMenuBar(v));
+        Range(Loc.T("Yükseklik", "Height"), 28, 40, S.MenuBarHeight, 1, Pixels, (s, v) => s.MenuBarHeight = v);
+        Toggle(Loc.T("Pil yüzdesi", "Battery percentage"), null, S.MenuBarBatteryPercent, (s, v) => s.MenuBarBatteryPercent = v);
     }
 
     private void BuildAbout()

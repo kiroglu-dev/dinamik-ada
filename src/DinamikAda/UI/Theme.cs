@@ -35,7 +35,8 @@ public static class Theme
         fill.Freeze();
 
         Pen? outline = null;
-        if (s.Border)
+        // Menü çubuğundaki çentik, MacBook'taki gibi çizgisiz olmalı.
+        if (s.Border && !(s.MacMenuBar && s.Mode == IslandMode.Notch))
         {
             var alpha = (byte)(s.Theme == IslandTheme.Glass ? 0x52 : 0x26);
             var brush = new SolidColorBrush(light ? Color.FromArgb(0x20, 0, 0, 0) : Color.FromArgb(alpha, 0xFF, 0xFF, 0xFF));

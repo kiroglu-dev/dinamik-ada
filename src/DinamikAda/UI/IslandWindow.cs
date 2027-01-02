@@ -133,6 +133,7 @@ public sealed class IslandWindow : Window
     }
 
     public MonitorInfo Monitor { get; private set; }
+    public nint Handle => new WindowInteropHelper(this).Handle;
     public bool IsBusy => _isOpen || _hover || _c.Question is not null;
     public bool IsOnScreen => !_closed && _c.FullscreenMonitor != Monitor.Handle;
 
@@ -337,7 +338,7 @@ public sealed class IslandWindow : Window
         var scale = Monitor.Scale * _c.Settings.Scale;
         var w = (int)Math.Round(BaseWidth * scale);
         var h = (int)Math.Round(BaseHeight * scale);
-        var x = _c.Settings.Place switch
+        var x = _c.Settings.IslandPlace switch
         {
             HorizontalPlace.Left => Monitor.X,
             HorizontalPlace.Right => Monitor.X + Monitor.Width - w,
@@ -422,7 +423,7 @@ public sealed class IslandWindow : Window
         if (!IsOnScreen && IsLoaded) Visibility = Visibility.Hidden;
     }
 
-    private double CenterX(double width, double flare) => _c.Settings.Place switch
+    private double CenterX(double width, double flare) => _c.Settings.IslandPlace switch
     {
         HorizontalPlace.Left => EdgeMargin + flare + width / 2,
         HorizontalPlace.Right => BaseWidth - EdgeMargin - flare - width / 2,
@@ -452,13 +453,14 @@ public sealed class IslandWindow : Window
         var b = Math.Clamp(_bubbleSize.Value, 0, 1.2);
         _bubble.Visibility = b > 0.02 ? Visibility.Visible : Visibility.Collapsed;
         if (b <= 0.02) return;
-        var side = _c.Settings.Place == HorizontalPlace.Right ? -1 : 1;
+        var side = _c.Settings.IslandPlace == HorizontalPlace.Right ? -1 : 1;
         var size = _bubble.Width;
         // Ana adanın içinden ayrılıyormuş gibi kayarak çıkar.
         var offset = w / 2 + flare + (BubbleGap + size / 2) * b - size / 2 * (1 - b);
-        _bubbleScale.ScaleX = _bubbleScale.ScaleY = b;
+        var fit = _c.Settings.CompactHeight / 34;
+        _bubbleScale.ScaleX = _bubbleScale.ScaleY = b * fit;
         _bubbleMove.X = cx + side * offset - size / 2;
-        _bubbleMove.Y = Math.Max(top, 3 + _hide.Value) + (Math.Min(h, 36) - size) / 2;
+        _bubbleMove.Y = Math.Max(top, (_c.Settings.MacMenuBar ? 0 : 3) + _hide.Value) + (Math.Min(h, 36) - size) / 2;
     }
 
     private void BeginHover()

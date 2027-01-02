@@ -37,6 +37,16 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 
 ![Kopyalananlar](docs/clipboard.png)
 
+## macOS görünümü
+
+![Menü çubuğu](docs/mac-menubar.png)
+
+**Ayarlar > macOS görünümü** ile açılır, varsayılan olarak kapalıdır.
+
+- **Menü çubuğu:** solda sistem menüsü, öndeki uygulamanın adı ve menüleri; sağda pil, ağ, arama ve saat. Ada, MacBook'taki gibi çentik olur. Yazı rengi duvar kâğıdına göre değişir. Ekranı kaplatılan pencereler çubuğun altında başlar.
+
+Windows uygulamalarının kendi menüleri dışarıdan okunamaz. Bu yüzden menülerde ortak komutlar (kopyala, kaydet, yazdır gibi) bulunur ve öndeki uygulamaya kısayol olarak gönderilir.
+
 ## Yapay zekâ bağlantısı
 
 ![Yapay zekâ](docs/ai.png)
@@ -84,6 +94,7 @@ Uygulama imzalı olmadığı için Windows ilk açılışta SmartScreen uyarıs�
 - Kopyalananlar listesi bellekte durur ve uygulama kapanınca silinir. Yalnızca sabitlediğin metinler, şifreli olarak diske yazılır. Parola yöneticilerinin gizli işaretlediği içerik hiç okunmaz. Özellik kapatılabilir.
 - Yapay zekâ erişimi sen bağlayana kadar kapalıdır. Ağ kapısı açılmaz, yalnızca aynı Windows kullanıcısı bağlanabilir. Bağlı uygulama kopyaladıklarını, dosyalarını, takvimini ve bildirimlerini göremez.
 - Ses dalgası hoparlör çıkışını yalnızca müzik çalarken dinler. Ses kaydedilmez.
+- Menülerin buzlu cam arka planı için ekranın küçültülmüş bir görüntüsü alınır. Yalnızca bellekte durur ve menü kapanınca silinir.
 - Kamera yalnızca ayna sekmesi açıkken çalışır. Görüntü kaydedilmez.
 - Takvim bağlantısı, MCP adresleri ve anahtarları diskte Windows hesabına bağlı olarak şifrelenir.
 - Ayarlar ve günlük `%APPDATA%\DinamikAda` klasöründedir.

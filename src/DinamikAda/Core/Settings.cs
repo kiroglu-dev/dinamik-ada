@@ -63,6 +63,15 @@ public sealed class Settings
     public bool ClipboardEnabled { get; set; } = true;
     public bool ClipboardHud { get; set; } = true;
 
+    // macOS görünümü
+    public bool MacMenuBar { get; set; }
+    public double MenuBarHeight { get; set; } = 32;
+    public bool MenuBarBatteryPercent { get; set; } = true;
+
+    /// <summary>Menü çubuğu kapatılınca geri dönülecek ada görünümü.</summary>
+    public IslandMode? ModeBeforeMac { get; set; }
+    public IdleContent? IdleBeforeMac { get; set; }
+
     // Yapay zekâ
     /// <summary>Claude ve ChatGPT gibi uygulamalar MCP ile adaya yazabilsin mi?</summary>
     public bool AgentEnabled { get; set; }
@@ -78,6 +87,30 @@ public sealed class Settings
     public string CalendarSecret { get; set; } = "";
 
     public bool FirstRunDone { get; set; }
+
+    /// <summary>Menü çubuğu adanın görünümünü MacBook çentiğine çevirir, kapanınca eskisine döndürür.</summary>
+    public void SetMenuBar(bool on)
+    {
+        if (on == MacMenuBar) return;
+        MacMenuBar = on;
+        if (on)
+        {
+            (ModeBeforeMac, IdleBeforeMac) = (Mode, Idle);
+            (Mode, Idle) = (IslandMode.Notch, IdleContent.Empty); // Saat zaten çubukta durur.
+            return;
+        }
+
+        (Mode, Idle) = (ModeBeforeMac ?? Mode, IdleBeforeMac ?? Idle);
+        (ModeBeforeMac, IdleBeforeMac) = (null, null);
+    }
+
+    /// <summary>Menü çubuğu varken ada ortada durur, yoksa menülerin üstünü örterdi.</summary>
+    [JsonIgnore]
+    public HorizontalPlace IslandPlace => MacMenuBar ? HorizontalPlace.Center : Place;
+
+    /// <summary>Kapalı adanın yüksekliği. Menü çubuğunda MacBook çentiği gibi çubuktan biraz kısadır.</summary>
+    [JsonIgnore]
+    public double CompactHeight => MacMenuBar ? Math.Min(34, MenuBarHeight - 2) : 34;
 
     [JsonIgnore]
     public double SideExtra => Mode == IslandMode.Notch ? NotchExtra * 2 : 0;
@@ -106,6 +139,9 @@ public sealed class Settings
         IdleWidth = Clamp(IdleWidth, 80, 260, 124);
         Roundness = Clamp(Roundness, 0.4, 1.6, 1);
         NotchExtra = Clamp(NotchExtra, 0, 100, 24);
+        MenuBarHeight = Clamp(MenuBarHeight, 28, 40, 32);
+        if (ModeBeforeMac is { } mode && !Enum.IsDefined(mode)) ModeBeforeMac = null;
+        if (IdleBeforeMac is { } idle && !Enum.IsDefined(idle)) IdleBeforeMac = null;
         HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 1000);
         PomodoroWork = Math.Clamp(PomodoroWork, 1, 180);
         PomodoroBreak = Math.Clamp(PomodoroBreak, 1, 60);

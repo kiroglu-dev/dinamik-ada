@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using DinamikAda.Core;
 using DinamikAda.Services;
 using DinamikAda.UI;
+using DinamikAda.UI.Mac;
 using Microsoft.Win32;
 
 namespace DinamikAda;
@@ -30,10 +31,12 @@ public sealed class IslandController : IDisposable
     private readonly List<AgentTask> _tasks = [];
     private readonly List<AgentQuestion> _questions = [];
     private const int MaxQuestions = 3;
+    private readonly MacShell _mac;
 
     public IslandController(SettingsStore store)
     {
         Store = store;
+        _mac = new MacShell(this);
         Bridge = new AgentBridge((client, tool, input, stop) => AgentTools.RunAsync(this, client, tool, input, stop));
         Timer = new TimerEngine(() => DateTime.UtcNow) { PomodoroLength = PomodoroLength };
         _foregroundProc = (_, _, _, _, _, _, _) => Ui.Post(OnForegroundChanged);
@@ -86,6 +89,7 @@ public sealed class IslandController : IDisposable
     public ClipboardService Clipboard { get; } = new();
     public ConnectionService Connections { get; } = new();
     public AgentBridge Bridge { get; }
+    internal MacShell Mac => _mac;
 
     /// <summary>Yapay zekânın en son haber verdiği iş.</summary>
     public AgentTask? Task => _tasks.MaxBy(t => t.At);
@@ -107,6 +111,7 @@ public sealed class IslandController : IDisposable
         Power.Poll();
         ApplyModules();
         RebuildWindows();
+        Safe.Run("macOS görünümü", _mac.Apply);
         _second.Start();
         _foregroundHook = Native.SetWinEventHook(3, 3, 0, _foregroundProc, 0, 0, 0);
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -134,6 +139,7 @@ public sealed class IslandController : IDisposable
         }
 
         foreach (var timer in new[] { _second, _hudTimer, _timerTick, _wave }) timer.Stop();
+        Safe.Run("macOS görünümü kapatma", _mac.Dispose);
         CloseWindows();
         foreach (var service in new IDisposable[] { Media, Visualizer, Audio, Brightness, SystemOsd, Bluetooth, Privacy, Notifications, Calendar, Camera, Clipboard, Connections, Bridge })
             Safe.Run("Kapatma: " + service.GetType().Name, service.Dispose);
@@ -278,6 +284,7 @@ public sealed class IslandController : IDisposable
         ApplyModules();
         if (_layoutKey != LayoutKey()) RebuildWindows();
         else foreach (var window in _windows) window.ApplySettings();
+        if (_started) Safe.Run("macOS görünümü", _mac.Apply);
         Refresh();
     }
 
@@ -328,7 +335,8 @@ public sealed class IslandController : IDisposable
             SystemOsd.Refresh(Settings.HideSystemOsd);
         }
 
-        if (_seconds % 3 == 0) foreach (var window in _windows) window.StayOnTop();
+        if (_seconds % 3 == 0) StayOnTop();
+        _mac.OnSecond();
         if (Settings.Monitor == MonitorMode.Cursor) FollowCursor();
         Second?.Invoke();
         // Duraklatılan müziğin adadan çekilme anı için.
@@ -347,12 +355,21 @@ public sealed class IslandController : IDisposable
     private void OnForegroundChanged()
     {
         CheckFullscreen();
+        StayOnTop();
+        if (_mac.IsActive) _mac.OnForeground();
+    }
+
+    private void StayOnTop()
+    {
         foreach (var window in _windows) window.StayOnTop();
+        _mac.Stack();
     }
 
     private void CheckFullscreen()
     {
-        var monitor = Settings.HideInFullscreen ? Native.FullscreenMonitor() : 0;
+        var full = Settings.HideInFullscreen || _mac.IsActive ? Native.FullscreenMonitor() : 0;
+        _mac.Fullscreen(full);
+        var monitor = Settings.HideInFullscreen ? full : 0;
         if (monitor == FullscreenMonitor) return;
         FullscreenMonitor = monitor;
         Refresh();
@@ -535,7 +552,11 @@ public sealed class IslandController : IDisposable
         player.PlaySync();
     }));
 
-    private void OnDisplayChanged(object? sender, EventArgs e) => Ui.Post(RebuildWindows);
+    private void OnDisplayChanged(object? sender, EventArgs e) => Ui.Post(() =>
+    {
+        RebuildWindows();
+        _mac.Rebuild();
+    });
 
     private void OnPowerMode(object sender, PowerModeChangedEventArgs e)
     {
@@ -545,11 +566,13 @@ public sealed class IslandController : IDisposable
             Media.Request();
             Visualizer.Restart();
             RebuildWindows();
+            _mac.Rebuild();
         });
     }
 
     private void OnPreference(object sender, UserPreferenceChangedEventArgs e)
     {
+        if (e.Category == UserPreferenceCategory.Desktop) Ui.Post(_mac.RefreshWall);
         if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
             Ui.Post(() => { foreach (var window in _windows) window.ApplySettings(); });
     }

@@ -28,6 +28,16 @@ Five shapes: **Island** (floating capsule), **Notch** (MacBook style), **Drop** 
 
 ![Clipboard](docs/clipboard.png)
 
+## macOS look
+
+![Menu bar](docs/mac-menubar.png)
+
+Turn it on in **Settings > macOS look**. It is off by default.
+
+- **Menu bar:** the system menu, the front app's name and its menus on the left; battery, network, search and the clock on the right. The island becomes a MacBook notch, the text color follows the wallpaper, and maximized windows start below the bar.
+
+The menus of Windows apps can't be read from outside, so the menus contain common commands (copy, save, print and so on) that are sent to the front app as shortcuts. For the frosted glass, a reduced picture of the screen is kept in memory only while a menu is open.
+
 ## AI connection
 
 ![AI](docs/ai.png)

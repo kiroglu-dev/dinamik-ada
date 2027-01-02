@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using DinamikAda.Core;
 using DinamikAda.Services;
 using DinamikAda.UI;
+using DinamikAda.UI.Mac;
 using MediaState = DinamikAda.Services.MediaState;
 
 namespace DinamikAda;
@@ -18,6 +19,7 @@ namespace DinamikAda;
 /// --bench SANİYE RAPOR [software] [motion]: ses dalgası (motion ile açılıp kapanma) sırasında yükü ölçer.
 /// --load SANİYE RAPOR: gerçek servislerle çalışır, özellikleri sırayla açıp her birinin yükünü ölçer.
 /// --stress SANİYE RAPOR: adayı hızla rastgele durumlara sokar, hata ve kaynak sızıntısı arar.
+/// --mac SANİYE KLASÖR [all]: macOS görünümünü gerçek masaüstünde açar, menüleri sırayla gezip ekran resmini kaydeder.
 /// </summary>
 internal static class DevTools
 {
@@ -25,7 +27,7 @@ internal static class DevTools
 
     public static bool TryRun(App app, string[] args)
     {
-        if (args.Length < 2 || args[0] is not ("--shots" or "--stress" or "--bench" or "--load")) return false;
+        if (args.Length < 2 || args[0] is not ("--shots" or "--stress" or "--bench" or "--load" or "--mac")) return false;
         AppPaths.Root = Path.Combine(Path.GetTempPath(), "DinamikAda-dev-" + Environment.ProcessId);
         if (args[0] == "--shots")
         {
@@ -47,6 +49,10 @@ internal static class DevTools
         else if (args[0] == "--bench")
         {
             Bench(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2], args.Contains("software"), args.Contains("motion"));
+        }
+        else if (args[0] == "--mac")
+        {
+            Mac(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2]);
         }
         else if (args[0] == "--load")
         {
@@ -181,7 +187,126 @@ internal static class DevTools
             Shot(s => s.Mode = IslandMode.Notch, (_, _) => { }), Shot(s => (s.Mode, s.NotchExtra) = (IslandMode.Notch, 100), (c, _) => c.Media.Inject(Song())),
             Shot(s => (s.Mode, s.NotchExtra, s.Roundness) = (IslandMode.Notch, 100, 1.6), (c, _) => c.Show(new Hud(HudKind.Notification, "n", "En geniş bildirim") { Subtitle = "Pencereye sığmalı", Trailing = "Deneme", Glyph = "\uE8BD" })));
 
-        for (var i = 0; i < 6; i++) SettingsShot(folder, i);
+        foreach (var dark in new[] { true, false })
+        {
+            MacStyle.ForceDark = dark;
+            Save(folder, dark ? "mac-dark" : "mac-light", MacShot(dark));
+        }
+
+        MacStyle.ForceDark = null;
+        for (var i = 0; i < 7; i++) SettingsShot(folder, i);
+    }
+
+    // macOS görünümü
+
+    private static readonly MonitorInfo DemoMonitor = new(-1, 0, 0, 1440, 810, true, 1);
+
+    private static BitmapSource MacShot(bool dark)
+    {
+        var controller = Demo(s => s.SetMenuBar(true));
+        controller.Power.Apply(true, false, 84);
+        controller.Audio.Inject(0.6);
+        controller.Brightness.Inject(0.75);
+        var shell = controller.Mac;
+        shell.Network.Inject(NetworkKind.Wifi, "Ev", 3);
+        shell.ActiveApp.Inject(new AppInfo("explorer", Loc.T("Dosya Gezgini", "File Explorer"), @"C:\Windows\explorer.exe", false), 0);
+        Brush wall = dark
+            ? new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x6B), Color.FromRgb(0xB0, 0x4A, 0x9A), 35)
+            : new LinearGradientBrush(Color.FromRgb(0xCF, 0xE6, 0xFF), Color.FromRgb(0xFF, 0xD9, 0xC4), 35);
+        var backdrop = Backdrop.FromBrush(DemoMonitor, wall);
+
+        var bar = new MenuBarWindow(shell, DemoMonitor);
+        bar.Wall(backdrop);
+        (bar.Root.Width, bar.Root.Height) = (DemoMonitor.Width, controller.Settings.MenuBarHeight);
+        Settle(bar.Root);
+
+        var island = controller.StartPreview();
+        controller.Refresh();
+        Settle(island.Root);
+        island.FinishTransitions();
+        Settle(island.Root);
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(wall, null, new Rect(0, 0, DemoMonitor.Width, DemoMonitor.Height));
+            Draw(dc, bar.Root, 0, 0);
+            Draw(dc, island.Root, (DemoMonitor.Width - island.Root.Width) / 2, 0);
+            Popup(dc, new MacMenu(shell.Popups, shell.Menus.System()), 8, controller.Settings.MenuBarHeight);
+            Popup(dc, new MacMenu(shell.Popups, shell.Menus.Battery()), 1150, controller.Settings.MenuBarHeight);
+        }
+
+        var shot = Bitmap(visual, DemoMonitor.Width, DemoMonitor.Height, ShotScale);
+        controller.Dispose();
+        return shot;
+
+        void Popup(DrawingContext dc, FrameworkElement content, double x, double y)
+        {
+            var popup = new MacPopup(content, DemoMonitor, backdrop, dark);
+            popup.Layout(_ => new Point(x, y));
+            (popup.Root.Width, popup.Root.Height) = (popup.Width, popup.Height);
+            Settle(popup.Root);
+            Draw(dc, popup.Root, x - MacPopup.Shadow, y - MacPopup.Shadow);
+        }
+
+        static void Draw(DrawingContext dc, FrameworkElement root, double x, double y) =>
+            dc.DrawImage(Bitmap(root, root.Width, root.Height, ShotScale), new Rect(x, y, root.Width, root.Height));
+    }
+
+    private static void Mac(App app, int seconds, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var controller = Demo(s => s.SetMenuBar(true));
+        controller.Start();
+        var steps = new List<(string Name, Action Run)> { ("bar", () => { }) };
+        for (var i = 0; i < 6; i++)
+        {
+            var index = i;
+            steps.Add(("menu-" + i, () => controller.Mac.Bars[0].PressAt(index)));
+        }
+
+        // Tuşlar gerçekten gönderilir: menü açıkken öndeki uygulamaya değil menüye gitmeli.
+        steps.Add(("down", () => Press(0x28, 0x28)));
+        steps.Add(("escape", () => Press(0x1B)));
+        steps.Add(("closed", () => { if (controller.Mac.Popups.IsOpen) Log.Error("Esc menüyü kapatmadı"); }));
+        // Kullanıcı araya girip menüyü kapattıysa tuş başka uygulamaya gitmesin.
+        void Press(params ushort[] keys)
+        {
+            foreach (var key in keys) if (controller.Mac.Popups.IsOpen) Desktop.Send(key);
+        }
+
+        var step = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+        timer.Tick += (_, _) => Safe.Run("macOS denemesi", () =>
+        {
+            timer.Interval = TimeSpan.FromMilliseconds(450);
+            if (step > 0) ScreenShot(controller.Mac.Bars[0].Monitor, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
+            if (step < steps.Count)
+            {
+                steps[step++].Run();
+                return;
+            }
+
+            timer.Stop();
+            var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+            end.Tick += (_, _) =>
+            {
+                end.Stop();
+                controller.Dispose();
+                if (File.Exists(AppPaths.LogFile)) File.Copy(AppPaths.LogFile, Path.Combine(folder, "log.txt"), true);
+                Cleanup();
+                app.Shutdown();
+            };
+            end.Start();
+        });
+        timer.Start();
+    }
+
+    private static void ScreenShot(MonitorInfo m, string file)
+    {
+        using var bitmap = new System.Drawing.Bitmap(m.Width, m.Height);
+        using (var g = System.Drawing.Graphics.FromImage(bitmap)) g.CopyFromScreen(m.X, m.Y, 0, 0, bitmap.Size);
+        bitmap.Save(file, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private static AgentTask DemoTask() => new("Claude", "Testler çalışıyor", "34 / 52 test", 0.65, DateTime.UtcNow);

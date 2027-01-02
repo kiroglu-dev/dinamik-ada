@@ -1,0 +1,167 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using DinamikAda.Core;
+using DinamikAda.UI.Mac;
+
+namespace DinamikAda.Services;
+
+/// <summary>Uygulama simgelerini yüksek çözünürlükte okur ve macOS'taki gibi aynı boyda yuvarlak kare karoya çevirir.</summary>
+internal static class IconService
+{
+    private const int Size = 256;
+    private static readonly Dictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE { public int Width, Height; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAP { public int Type, Width, Height, WidthBytes; public short Planes, BitsPixel; public nint Bits; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFO
+    {
+        public int Size, Width, Height;
+        public short Planes, BitCount;
+        public int Compression, SizeImage, XPelsPerMeter, YPelsPerMeter, ClrUsed, ClrImportant, Colors;
+    }
+
+    [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig] int GetImage(SIZE size, int flags, out nint bitmap);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(string path, nint context, in Guid id, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory? item);
+
+    [DllImport("gdi32.dll", EntryPoint = "GetObjectW")] private static extern int GetObject(nint item, int size, out BITMAP bitmap);
+    [DllImport("gdi32.dll")] private static extern int GetDIBits(nint dc, nint bitmap, uint start, uint lines, byte[] bits, ref BITMAPINFO info, uint usage);
+    [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint dc);
+
+    /// <summary>Simge hazır olunca arayüz iş parçacığında verilir. Bulunamazsa null gelir.</summary>
+    /// <param name="target">Dosya yolu, kısayol veya shell:AppsFolder\kimlik.</param>
+    /// <param name="tile">Kapalıysa simge olduğu gibi bırakılır (çöp kutusu gibi).</param>
+    public static void Load(string target, Action<ImageSource?> ready, bool tile = true)
+    {
+        var key = (tile ? "T" : "F") + target;
+        if (Cache.TryGetValue(key, out var known))
+        {
+            ready(known);
+            return;
+        }
+
+        Safe.Forget("Simge okuma", async () =>
+        {
+            var raw = await Task.Run(() => Read(target));
+            Ui.Post(() =>
+            {
+                var image = raw is null ? null : tile ? Tile(raw) : raw;
+                if (image is not null) Cache[key] = image;
+                ready(image);
+            });
+        });
+    }
+
+    /// <summary>Simgesi değişebilen öğeler (dolu veya boş çöp kutusu) yeniden okunsun.</summary>
+    public static void Forget(string target)
+    {
+        Cache.Remove("T" + target);
+        Cache.Remove("F" + target);
+    }
+
+    private static BitmapSource? Read(string target)
+    {
+        if (SHCreateItemFromParsingName(target, 0, typeof(IShellItemImageFactory).GUID, out var item) != 0 || item is null) return null;
+        nint handle = 0;
+        try
+        {
+            // 4: küçük resim değil simge, 1: daha büyüğü de olur.
+            if (item.GetImage(new SIZE { Width = Size, Height = Size }, 4 | 1, out handle) != 0 || handle == 0) return null;
+            GetObject(handle, Marshal.SizeOf<BITMAP>(), out var bitmap);
+            var (w, h) = (bitmap.Width, Math.Abs(bitmap.Height));
+            if (w <= 0 || h <= 0) return null;
+            var info = new BITMAPINFO { Size = 40, Width = w, Height = -h, Planes = 1, BitCount = 32 };
+            var pixels = new byte[w * h * 4];
+            var dc = GetDC(0);
+            var lines = GetDIBits(dc, handle, 0, (uint)h, pixels, ref info, 0);
+            ReleaseDC(0, dc);
+            if (lines == 0) return null;
+            var image = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, pixels, w * 4);
+            image.Freeze();
+            return image;
+        }
+        finally
+        {
+            if (handle != 0) Desktop.DeleteObject(handle);
+            Marshal.ReleaseComObject(item);
+        }
+    }
+
+    internal static BitmapSource Tile(BitmapSource icon)
+    {
+        var (w, h) = (icon.PixelWidth, icon.PixelHeight);
+        var pixels = new byte[w * h * 4];
+        icon.CopyPixels(pixels, w * 4, 0);
+        var (box, coverage) = Measure(pixels, w, h);
+        var plate = new Rect(Size * 0.05, Size * 0.04, Size * 0.9, Size * 0.9);
+        var shape = MacStyle.Squircle(plate);
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using (var dc = visual.RenderOpen())
+        {
+            // Karonun hafif gölgesi.
+            for (var i = 0; i < 5; i++)
+                dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(0x0E, 0, 0, 0)), null, MacStyle.Squircle(new Rect(plate.X - i * 0.8, plate.Y + 2 - i * 0.4, plate.Width + i * 1.6, plate.Height + i * 1.6)));
+            if (box.Width <= 0)
+            {
+                dc.DrawGeometry(Brushes.Gray, null, shape);
+            }
+            else
+            {
+                // Zaten kare olan simge karoyu doldurur; serbest biçimli olan açık renkli karoya oturur.
+                var full = coverage > 0.9 && Math.Abs((double)box.Width / box.Height - 1) < 0.06;
+                if (!full) dc.DrawGeometry(new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xE6, 0xE7, 0xEC), 90), null, shape);
+                var crop = new CroppedBitmap(icon, box);
+                var room = full ? plate : Rect.Inflate(plate, -plate.Width * 0.13, -plate.Height * 0.13);
+                // Köşesi yuvarlatılmış kare simgelerde kenar boşluğu kalmasın diye biraz taşırılır.
+                if (full) room.Inflate(plate.Width * 0.03, plate.Height * 0.03);
+                var scale = Math.Min(room.Width / box.Width, room.Height / box.Height);
+                var size = new Size(box.Width * scale, box.Height * scale);
+                if (full) dc.PushClip(shape);
+                dc.DrawImage(crop, new Rect(new Point(room.X + (room.Width - size.Width) / 2, room.Y + (room.Height - size.Height) / 2), size));
+                if (full) dc.Pop();
+            }
+
+            dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(0x22, 0, 0, 0)), 1), shape);
+        }
+
+        var result = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
+        result.Render(visual);
+        result.Freeze();
+        return result;
+    }
+
+    /// <summary>Saydam kenarları atar; kalan kutunun yüzde kaçının dolu olduğunu döner.</summary>
+    internal static (Int32Rect Box, double Coverage) Measure(byte[] pixels, int width, int height)
+    {
+        int left = width, top = height, right = -1, bottom = -1, solid = 0;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var alpha = pixels[(y * width + x) * 4 + 3];
+                if (alpha < 24) continue;
+                if (alpha > 200) solid++;
+                (left, right) = (Math.Min(left, x), Math.Max(right, x));
+                (top, bottom) = (Math.Min(top, y), Math.Max(bottom, y));
+            }
+        }
+
+        if (right < 0) return (default, 0);
+        var box = new Int32Rect(left, top, right - left + 1, bottom - top + 1);
+        return (box, (double)solid / (box.Width * box.Height));
+    }
+}
