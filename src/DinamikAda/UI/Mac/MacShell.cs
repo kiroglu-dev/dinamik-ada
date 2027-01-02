@@ -9,6 +9,8 @@ internal sealed class MacShell : IDisposable
 {
     private readonly List<MenuBarWindow> _bars = [];
     private DockWindow? _dock;
+    private readonly HotKey _searchKey = new();
+    private OverlayWindow? _overlay;
     private nint _fullscreen;
     private double _barHeight;
     private AppLanguage _language;
@@ -20,6 +22,12 @@ internal sealed class MacShell : IDisposable
         ActiveApp.Changed += () =>
         {
             foreach (var bar in _bars) bar.UpdateApp();
+        };
+        Search = new SearchEngine(this);
+        _searchKey.Pressed += ToggleSearch;
+        Popups.Changed += () =>
+        {
+            if (Popups.IsOpen) MakeRoom(null);
         };
         Network.Changed += UpdateStatus;
         island.Power.Changed += UpdateStatus;
@@ -33,6 +41,12 @@ internal sealed class MacShell : IDisposable
     public NetworkService Network { get; } = new();
     public TaskbarService Taskbar { get; } = new();
     public RadioService Radios { get; } = new();
+    public AppCatalog Apps { get; } = new();
+    public SearchEngine Search { get; }
+    public OverlayWindow? Overlay => _overlay;
+
+    /// <summary>Seçilen arama kısayolunu başka bir uygulama mı kullanıyor?</summary>
+    public bool SearchKeyTaken => !_searchKey.Works;
 
     public IReadOnlyList<MenuBarWindow> Bars => _bars;
     public DockWindow? Dock => _dock;
@@ -42,6 +56,9 @@ internal sealed class MacShell : IDisposable
     public void Apply()
     {
         var s = Island.Settings;
+        ApplySearchKey();
+        // Liste bir saniyede okunuyor; ilk arama beklemesin.
+        if (s.MacMenuBar || s.MacDock || s.SearchKey != SearchKey.Off) Apps.Refresh();
         if (s.MacMenuBar != _bars.Count > 0 || s.MacDock != _dock is not null || (IsActive && _language != s.Language))
         {
             Rebuild();
@@ -71,6 +88,7 @@ internal sealed class MacShell : IDisposable
         ActiveApp.Update();
         var monitors = Native.Monitors();
         if (s.MacMenuBar) OpenBars(monitors);
+        foreach (var island in Island.Windows) OnIsland(island);
         if (s.MacDock && (monitors.FirstOrDefault(m => m.Primary) ?? monitors.FirstOrDefault()) is { } primary) OpenDock(primary);
         Fullscreen(_fullscreen, true);
         Stack();
@@ -157,7 +175,67 @@ internal sealed class MacShell : IDisposable
 
     public void OpenSettings() => Island.OpenSettings();
 
-    public void OpenSearch() => Desktop.Send(0x5B, 'S');
+    public void OpenSearch()
+    {
+        if (Island.Settings.MacSearch) ToggleSearch();
+        else Desktop.Send(0x5B, 'S');
+    }
+
+    private void ToggleSearch()
+    {
+        if (_overlay is SpotlightWindow)
+        {
+            CloseOverlay();
+            return;
+        }
+
+        var monitors = Native.Monitors();
+        if ((monitors.FirstOrDefault(m => m.Handle == Native.CursorMonitor()) ?? monitors.FirstOrDefault()) is not { } monitor) return;
+        Popups.Close();
+        Show(new SpotlightWindow(this, monitor, Backdrop.FromScreen(monitor)));
+    }
+
+    private void ApplySearchKey() => _searchKey.Set(Island.Settings.SearchKey switch { SearchKey.AltSpace => 1u, SearchKey.CtrlSpace => 2u, _ => 0u }, Island.Settings.SearchKey == SearchKey.Off ? 0u : 0x20u);
+
+    // Yerleşim kuralı: ada, menüler ve büyük yüzeylerden aynı anda yalnızca biri açık durur.
+
+    private void Show(OverlayWindow overlay)
+    {
+        MakeRoom(overlay);
+        _overlay = overlay;
+        overlay.Closed += (_, _) =>
+        {
+            if (_overlay == overlay) _overlay = null;
+        };
+        overlay.Open();
+    }
+
+    private void MakeRoom(OverlayWindow? opening)
+    {
+        if (_overlay != opening) CloseOverlay();
+        foreach (var window in Island.Windows) window.MakeRoomForQuestion();
+    }
+
+    private void CloseOverlay()
+    {
+        var overlay = _overlay;
+        _overlay = null;
+        overlay?.Dismiss();
+    }
+
+    /// <summary>Ada açılırken menüler ve arama kapanır.</summary>
+    public void CloseSurfaces()
+    {
+        Popups.Close();
+        CloseOverlay();
+    }
+
+    /// <summary>Ada büyüyüp küçüldükçe menü çubuğu ona yer açar.</summary>
+    public void OnIsland(IslandWindow island)
+    {
+        foreach (var bar in _bars)
+            if (bar.Monitor.Handle == island.Monitor.Handle) bar.Avoid(island.Span);
+    }
 
     public void OpenNotifications() => Desktop.Send(0x5B, 'N');
 
@@ -175,6 +253,8 @@ internal sealed class MacShell : IDisposable
     public void Dispose()
     {
         Popups.Dispose();
+        _overlay?.Close();
+        _searchKey.Dispose();
         CloseAll();
         Safe.Run("Görev çubuğu", Taskbar.Dispose);
         Network.Dispose();

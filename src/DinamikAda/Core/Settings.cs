@@ -12,6 +12,7 @@ public enum IdleContent { Empty, Clock, ClockDate, Battery }
 public enum MonitorMode { Primary, Cursor, All }
 public enum ExpandTrigger { Hover, Click }
 public enum HorizontalPlace { Left, Center, Right }
+public enum SearchKey { Off, AltSpace, CtrlSpace }
 public enum AppLanguage { Auto, Turkish, English }
 
 public sealed class Settings
@@ -67,6 +68,10 @@ public sealed class Settings
     public bool MacMenuBar { get; set; }
     public double MenuBarHeight { get; set; } = 32;
     public bool MenuBarBatteryPercent { get; set; } = true;
+
+    /// <summary>Menü çubuğundaki arama uygulamanın kendi aramasını açar, kapalıyken Windows aramasını.</summary>
+    public bool MacSearch { get; set; } = true;
+    public SearchKey SearchKey { get; set; } = SearchKey.Off;
 
     public bool MacDock { get; set; }
     public double DockSize { get; set; } = 52;
@@ -152,6 +157,7 @@ public sealed class Settings
         IdleWidth = Clamp(IdleWidth, 80, 260, 124);
         Roundness = Clamp(Roundness, 0.4, 1.6, 1);
         NotchExtra = Clamp(NotchExtra, 0, 100, 24);
+        SearchKey = Valid(SearchKey, SearchKey.Off);
         MenuBarHeight = Clamp(MenuBarHeight, 28, 40, 32);
         DockSize = Clamp(DockSize, 32, 80, 52);
         DockMagnify = Clamp(DockMagnify, 1, 2, 1.5);

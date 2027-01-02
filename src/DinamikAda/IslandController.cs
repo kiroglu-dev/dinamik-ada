@@ -367,6 +367,8 @@ public sealed class IslandController : IDisposable
 
     private void CheckFullscreen()
     {
+        // Arama öndeyken altındaki tam ekran uygulama hâlâ tam ekrandır, çubuklar belirmesin.
+        if (_mac.Overlay is not null) return;
         var full = Settings.HideInFullscreen || _mac.IsActive ? Native.FullscreenMonitor() : 0;
         _mac.Fullscreen(full);
         var monitor = Settings.HideInFullscreen ? full : 0;

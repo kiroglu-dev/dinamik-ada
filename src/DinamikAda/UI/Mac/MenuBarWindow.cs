@@ -13,9 +13,6 @@ internal sealed class MenuBarWindow : Window
 {
     private const int BarMessage = 0x8000 + 71;
 
-    /// <summary>Adanın iki yanında başlıklara kapalı alan.</summary>
-    private const double NotchHalf = 170;
-
     private sealed class Item : Border
     {
         private readonly Border _pill;
@@ -84,7 +81,8 @@ internal sealed class MenuBarWindow : Window
         Root = new Grid { Background = Brushes.Transparent, Children = { _wall, _tint, _left, _right } };
         Root.MouseLeftButtonDown += (_, _) => shell.Popups.Close();
         Content = Root;
-        _left.SizeChanged += (_, _) => FitLeft();
+        _left.SizeChanged += (_, _) => Fit();
+        _right.SizeChanged += (_, _) => Fit();
         shell.Popups.Changed += PaintItems;
         UpdateApp();
         UpdateStatus();
@@ -215,16 +213,32 @@ internal sealed class MenuBarWindow : Window
         _shell.Stack();
     }
 
-    /// <summary>Çentiğin altına girecek başlıklar macOS'taki gibi gizlenir.</summary>
-    private void FitLeft()
+    private (double Left, double Right) _island;
+
+    /// <summary>Adanın ortadan iki yana kapladığı yer değişince.</summary>
+    public void Avoid((double Left, double Right) island)
     {
-        var room = Monitor.Width / Monitor.Scale / 2 - NotchHalf - _left.Margin.Left;
-        double used = 0;
-        foreach (Item item in _left.Children)
+        if (_island == island) return;
+        _island = island;
+        Fit();
+    }
+
+    /// <summary>Adanın altına girecek öğeler macOS'taki gibi gizlenir, ada küçülünce geri gelir.</summary>
+    private void Fit()
+    {
+        var half = Monitor.Width / Monitor.Scale / 2;
+        Hide(_left.Children.Cast<Item>(), half - _island.Left - _left.Margin.Left);
+        Hide(_right.Children.Cast<Item>().Reverse(), half - _island.Right - _right.Margin.Right);
+
+        static void Hide(IEnumerable<Item> items, double room)
         {
-            used += item.DesiredSize.Width;
-            item.Opacity = used <= room ? 1 : 0;
-            item.IsHitTestVisible = used <= room;
+            double used = 0;
+            foreach (var item in items)
+            {
+                used += item.DesiredSize.Width;
+                item.Opacity = used <= room ? 1 : 0;
+                item.IsHitTestVisible = used <= room;
+            }
         }
     }
 

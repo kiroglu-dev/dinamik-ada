@@ -134,6 +134,7 @@ public sealed class IslandWindow : Window
 
     public MonitorInfo Monitor { get; private set; }
     public nint Handle => new WindowInteropHelper(this).Handle;
+    public bool IsExpanded => _isOpen;
     public bool IsBusy => _isOpen || _hover || _c.Question is not null;
     public bool IsOnScreen => !_closed && _c.FullscreenMonitor != Monitor.Handle;
 
@@ -166,6 +167,7 @@ public sealed class IslandWindow : Window
         else if (!_isOpen) _expandedView.SelectDefault();
         if (!_isOpen)
         {
+            _c.Mac.CloseSurfaces(); // Açılan ada menülerin ve aramanın üstüne binmesin.
             _isOpen = true;
             _leftAt = default;
             _expandedView.Enter();
@@ -255,6 +257,18 @@ public sealed class IslandWindow : Window
 
         if (Reduced) SnapAll();
         else Animate();
+        _c.Mac.OnIsland(this);
+    }
+
+    /// <summary>Adanın ekranın ortasından sola ve sağa kapladığı genişlik. Gizliyken 0.</summary>
+    public (double Left, double Right) Span
+    {
+        get
+        {
+            if (_hide.Target < 0) return (0, 0);
+            var half = (_target.Width / 2 + _target.Flare + 8) * _c.Settings.Scale;
+            return (half, half + (_bubbleSize.Target > 0 ? 52 * _c.Settings.Scale : 0));
+        }
     }
 
     /// <summary>Açık sekmenin boyutu değiştiğinde çağrılır.</summary>

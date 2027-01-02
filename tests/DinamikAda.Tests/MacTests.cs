@@ -175,6 +175,82 @@ public class MacTests
         }
     }
 
+    [Theory]
+    [InlineData("gorev", "Görev Yöneticisi", 90)]
+    [InlineData("YON", "Görev Yöneticisi", 80)]
+    [InlineData("vsc", "Visual Studio Code", 70)]
+    [InlineData("stu cod", "Visual Studio Code", 65)]
+    [InlineData("isik", "IŞIK", 100)]
+    [InlineData("ıspark", "İspark", 100)]
+    [InlineData("zzz", "Görev Yöneticisi", 0)]
+    [InlineData("  ", "Görev", 0)]
+    public void Search_ignores_case_and_turkish_letters(string query, string name, double expected)
+    {
+        var score = TextMatch.Score(query, name);
+        Assert.InRange(score, expected - 5, expected);
+    }
+
+    [Fact]
+    public void Shorter_names_win_a_tie() => Assert.True(TextMatch.Score("not", "Notlar") > TextMatch.Score("not", "Notepad++ Eklenti Yöneticisi"));
+
+    [Theory]
+    [InlineData("2+2*3", 8)]
+    [InlineData("(2+2)*3=", 12)]
+    [InlineData("1,5 + 0.5", 2)]
+    [InlineData("1.250,5*2", 2501)]
+    [InlineData("1.000.000/4", 250000)]
+    [InlineData("200*%15", 30)]
+    [InlineData("200*15%", 30)]
+    [InlineData("-2^2", -4)]
+    [InlineData("2^-1", 0.5)]
+    [InlineData("karekök(81)-1", 8)]
+    [InlineData("10 ÷ 4", 2.5)]
+    public void Calculator_solves(string text, double expected) => Assert.Equal(expected, Calculator.Evaluate(text)!.Value, 9);
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("-5")]
+    [InlineData("notlar")]
+    [InlineData("1/0")]
+    [InlineData("2+")]
+    [InlineData("(2+3")]
+    [InlineData("3 elma + 2")]
+    [InlineData("pi")]
+    [InlineData("+")]
+    public void Calculator_stays_quiet_for_other_text(string text) => Assert.Null(Calculator.Evaluate(text));
+
+    [Fact]
+    public void Calculator_survives_deep_nesting() => Assert.Null(Calculator.Evaluate(new string('(', 150) + "1+1"));
+
+    [Fact]
+    public void File_query_cannot_be_broken_out_of()
+    {
+        var sql = FileIndex.Query("a' OR 1=1 %_[", 5, @"C:\Users\O'Neil");
+        Assert.Contains("LIKE '%a''%'", sql);
+        Assert.Contains("LIKE '%[%][_][[]%'", sql);
+        Assert.Contains("SCOPE='file:C:/Users/O''Neil'", sql);
+    }
+
+    [Theory]
+    [InlineData("file:C:/Users/a/Belgeler/Bütçe 2027.xlsx", @"C:\Users\a\Belgeler\Bütçe 2027.xlsx", true)]
+    [InlineData("file:///C:/Users/a/p/node_modules/x/note.js", @"C:\Users\a\p\node_modules\x\note.js", false)]
+    [InlineData("file:C:/Users/a/AppData/Local/not.txt", @"C:\Users\a\AppData\Local\not.txt", false)]
+    [InlineData("file:C:/Users/a/.git/notes", @"C:\Users\a\.git\notes", false)]
+    public void File_results_are_real_personal_paths(string url, string path, bool personal)
+    {
+        Assert.Equal(path, FileIndex.LocalPath(url));
+        Assert.Equal(personal, FileIndex.IsPersonal(path));
+        Assert.Null(FileIndex.LocalPath("mapi://x"));
+    }
+
+    [Theory]
+    [InlineData("Not Defteri", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", true)]
+    [InlineData("Uninstall Foo", @"{x}\Foo\unins000.exe", false)]
+    [InlineData("Foo'yu Kaldır", @"{x}\Foo\u.exe", false)]
+    [InlineData("Foo Web", "https://foo.example", false)]
+    [InlineData("Kılavuz", @"{x}\Foo\help.chm", false)]
+    public void Catalog_hides_things_that_are_not_apps(string name, string id, bool expected) => Assert.Equal(expected, AppCatalog.IsUseful(name, id));
+
     [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {

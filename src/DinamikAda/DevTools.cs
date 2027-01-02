@@ -193,6 +193,12 @@ internal static class DevTools
             Save(folder, dark ? "mac-dark" : "mac-light", MacShot(dark));
         }
 
+        foreach (var dark in new[] { true, false })
+        {
+            MacStyle.ForceDark = dark;
+            Save(folder, dark ? "search-dark" : "search-light", SearchShot("da", @"C:\Ornek\Dava dosyası.docx", @"C:\Ornek\Danışman listesi.xlsx"), SearchShot("(1.250,5 + 200) * %20"));
+        }
+
         MacStyle.ForceDark = null;
         for (var i = 0; i < 7; i++) SettingsShot(folder, i);
     }
@@ -273,6 +279,33 @@ internal static class DevTools
             dc.DrawImage(Bitmap(root, root.Width, root.Height, ShotScale), new Rect(x, y, root.Width, root.Height));
     }
 
+    private static BitmapSource SearchShot(string query, params string[] files)
+    {
+        var controller = Demo();
+        var shell = controller.Mac;
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        shell.Apps.Inject(new[] { ("notepad.exe", "Not Defteri"), ("calc.exe", "Hesap Makinesi"), ("dfrgui.exe", "Disk Birleştirme"), ("mstsc.exe", "Uzak Masaüstü"), ("charmap.exe", "Dağıtım Haritası") }
+            .Select(a => new AppEntry(Path.Combine(system, a.Item1), a.Item2, Path.Combine(system, a.Item1))));
+        var monitor = new MonitorInfo(-1, 0, 0, 760, 560, true, 1);
+        Brush wall = MacStyle.IsDark
+            ? new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x6B), Color.FromRgb(0xB0, 0x4A, 0x9A), 35)
+            : new LinearGradientBrush(Color.FromRgb(0xCF, 0xE6, 0xFF), Color.FromRgb(0xFF, 0xD9, 0xC4), 35);
+        var window = new SpotlightWindow(shell, monitor, Backdrop.FromBrush(monitor, wall));
+        window.Type(query, files);
+        var root = (FrameworkElement)window.Content;
+        (root.Width, root.Height) = (760, 560);
+        for (var i = 0; i < 12; i++) Settle(root);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(wall, null, new Rect(0, 0, 760, 560));
+            dc.DrawImage(Bitmap(root, 760, 560, ShotScale), new Rect(0, 0, 760, 560));
+        }
+
+        controller.Dispose();
+        return Bitmap(visual, 760, 560, ShotScale);
+    }
+
     private static void Mac(App app, int seconds, string folder)
     {
         Directory.CreateDirectory(folder);
@@ -304,6 +337,14 @@ internal static class DevTools
             if (radios.Bluetooth is { } bluetooth) radios.SetBluetooth(bluetooth);
         }));
         steps.Add(("controls-closed", controller.Mac.Popups.Close));
+        steps.Add(("search", controller.Mac.OpenSearch));
+        steps.Add(("search-typed", () => (controller.Mac.Overlay as SpotlightWindow)?.Type("not")));
+        steps.Add(("search-wait", () => { }));
+        steps.Add(("search-files", () => Log.Info($"Arama: {(controller.Mac.Overlay as SpotlightWindow)?.Count} satır, {controller.Mac.Apps.Apps.Count} uygulama, odak {controller.Mac.Overlay?.IsActive}")));
+        steps.Add(("island", () => controller.OpenTab(IslandTab.Home)));
+        steps.Add(("island-open", () => { if (controller.Mac.Overlay is not null) Log.Error("Ada açılınca arama kapanmadı"); }));
+        steps.Add(("island-popup", () => controller.Mac.Bars[0].PressControls()));
+        steps.Add(("island-closed", () => { if (controller.Windows.Any(w => w.IsExpanded)) Log.Error("Menü açılınca ada kapanmadı"); controller.Mac.Popups.Close(); }));
         steps.Add(("dock", () => dock.Point(3)));
         steps.Add(("dock-hover", () => dock.OpenMenuAt(3)));
         steps.Add(("dock-menu", () => { controller.Mac.Popups.Close(); dock.Leave(); }));

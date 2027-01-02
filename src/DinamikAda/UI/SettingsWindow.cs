@@ -431,6 +431,15 @@ public sealed class SettingsWindow : Window
         Range(Loc.T("Yükseklik", "Height"), 28, 40, S.MenuBarHeight, 1, Pixels, (s, v) => s.MenuBarHeight = v);
         Toggle(Loc.T("Pil yüzdesi", "Battery percentage"), null, S.MenuBarBatteryPercent, (s, v) => s.MenuBarBatteryPercent = v);
 
+        Header(Loc.T("Arama", "Search"));
+        Toggle(Loc.T("Kendi arama ekranını kullan", "Use the built-in search"),
+            Loc.T("Menü çubuğundaki büyüteç uygulamaları, dosyaları, ayarları, hesapları ve web'i arar. Kapalıyken Windows aramasını açar.",
+                "The magnifier in the menu bar searches apps, files, settings, calculations and the web. When off, it opens Windows search."),
+            S.MacSearch, (s, v) => s.MacSearch = v);
+        Choice(Loc.T("Kısayol", "Shortcut"),
+            _c.Mac.SearchKeyTaken ? Loc.T("Bu kısayolu başka bir uygulama kullanıyor, diğerini seç.", "Another app uses this shortcut. Pick the other one.") : Loc.T("Her uygulamadan aramayı açar.", "Opens search from any app."),
+            S.SearchKey, (s, v) => s.SearchKey = v, (SearchKey.Off, Loc.T("Kapalı", "Off")), (SearchKey.AltSpace, "Alt + " + Loc.T("Boşluk", "Space")), (SearchKey.CtrlSpace, "Ctrl + " + Loc.T("Boşluk", "Space")));
+
         Header("Dock");
         Toggle(Loc.T("Dock'u göster", "Show the Dock"),
             Loc.T("Ana ekranın altında durur. İlk açılışta görev çubuğuna sabitlediğin uygulamaları alır; simgeleri sürükleyerek sıralayabilirsin.",
