@@ -14,16 +14,21 @@ namespace DinamikAda.UI.Mac;
 /// </summary>
 internal abstract class OverlayWindow : Window
 {
+    private static readonly DependencyProperty AlphaProperty = DependencyProperty.Register("Alpha", typeof(double), typeof(OverlayWindow),
+        new PropertyMetadata(1.0, (d, e) => Desktop.SetAlpha(((OverlayWindow)d).Handle, (double)e.NewValue)));
+
+    private readonly bool _opaque;
     private bool _closing;
 
-    protected OverlayWindow(MacShell shell, MonitorInfo monitor, Backdrop backdrop)
+    /// <param name="opaque">Ekranı tamamen kaplayan yüzey. Ekran kartıyla çizilir, kayarken takılmaz.</param>
+    protected OverlayWindow(MacShell shell, MonitorInfo monitor, Backdrop backdrop, bool opaque = false)
     {
-        (Shell, Monitor, Backdrop) = (shell, monitor, backdrop);
-        Dark = MacStyle.IsDark;
+        (Shell, Monitor, Backdrop, _opaque) = (shell, monitor, backdrop, opaque);
+        Dark = opaque || MacStyle.IsDark; // Tam ekran yüzeyde yazılar duvar kâğıdının üstünde hep beyazdır.
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-        AllowsTransparency = true;
-        Background = null;
+        AllowsTransparency = !opaque;
+        Background = opaque ? Brushes.Black : null;
         ShowInTaskbar = false;
         Topmost = true;
         UseLayoutRounding = true;
@@ -52,16 +57,28 @@ internal abstract class OverlayWindow : Window
         Desktop.Activate(Handle);
         Activate();
         Keyboard.Focus(FocusTarget);
+        if (_opaque) BeginAnimation(AlphaProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+        OnOpened();
     }
+
+    protected virtual void OnOpened() { }
 
     public void Dismiss()
     {
         if (_closing) return;
         _closing = true;
         IsHitTestVisible = false;
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(120));
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(_opaque ? 160 : 120));
         fade.Completed += (_, _) => Close();
-        (Content as UIElement)?.BeginAnimation(OpacityProperty, fade);
+        if (_opaque) BeginAnimation(AlphaProperty, fade);
+        else (Content as UIElement)?.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>Yerine başka bir yüzey açılacaksa. Solarak kapansaydı odak, kapanış anında yeni yüzeyden alınırdı.</summary>
+    public void CloseNow()
+    {
+        _closing = true;
+        Close();
     }
 
     protected virtual void OnKey(KeyEventArgs e)
@@ -82,7 +99,8 @@ internal abstract class OverlayWindow : Window
     {
         base.OnSourceInitialized(e);
         var source = (HwndSource)PresentationSource.FromVisual(this)!;
-        source.CompositionTarget!.RenderMode = RenderMode.SoftwareOnly;
+        if (_opaque) Desktop.SetAlpha(source.Handle, 0); // İlk karede siyah görünmesin.
+        else source.CompositionTarget!.RenderMode = RenderMode.SoftwareOnly;
         source.AddHook(Hook);
         Place();
     }

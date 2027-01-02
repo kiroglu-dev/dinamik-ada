@@ -51,6 +51,8 @@ public static class Desktop
     [DllImport("shell32.dll")] private static extern int SHGetPropertyStoreForWindow(nint hwnd, in Guid id, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore? store);
     [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PROPVARIANT value);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowProc proc, nint data);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(nint parent, WindowProc proc, nint data);
     [DllImport("user32.dll")] private static extern nint GetWindow(nint hwnd, uint command);
@@ -85,6 +87,15 @@ public static class Desktop
     [DllImport("gdi32.dll")] private static extern nint CreateDIBSection(nint dc, in BITMAPINFOHEADER info, uint usage, out nint bits, nint section, uint offset);
 
     public static nint Module => GetModuleHandleW(null);
+
+    /// <summary>Opak bir pencereyi bütünüyle saydamlaştırır (0..1). Saydam WPF penceresinden çok daha hızlıdır.</summary>
+    public static void SetAlpha(nint hwnd, double alpha)
+    {
+        if (hwnd == 0) return;
+        var style = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+        if ((style & 0x80000) == 0) SetWindowLongPtr(hwnd, GWL_EXSTYLE, style | 0x80000);
+        SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255), 2);
+    }
 
     /// <summary>Gezgin yeniden başlayınca bütün pencerelere gönderilir; kenar çubuklarının kaydı o anda silinmiştir.</summary>
     public static readonly uint ExplorerRestarted = RegisterWindowMessageW("TaskbarCreated");

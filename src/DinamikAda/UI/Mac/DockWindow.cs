@@ -403,7 +403,7 @@ internal sealed class DockWindow : Window
     {
         switch (item.Kind)
         {
-            case DockKind.Launchpad: Desktop.Send(0x5B); return;
+            case DockKind.Launchpad: _shell.OpenLaunchpad(Monitor); return;
             case DockKind.Downloads or DockKind.Trash: Launch(item, false); return;
         }
 
@@ -435,7 +435,7 @@ internal sealed class DockWindow : Window
         foreach (var window in item.Windows.Take(12))
             yield return new(Desktop.Title(window), () => Desktop.Activate(window)) { Checked = window == _shell.ActiveApp.Window };
         if (item.Windows.Count > 0) yield return MenuEntry.Line;
-        yield return new(item.Windows.Count > 0 ? Loc.T("Yeni Pencere", "New Window") : Loc.T("Aç", "Open"), item.Kind == DockKind.Launchpad ? () => Desktop.Send(0x5B) : () => Launch(item, item.Kind == DockKind.App && item.Windows.Count == 0));
+        yield return new(item.Windows.Count > 0 ? Loc.T("Yeni Pencere", "New Window") : Loc.T("Aç", "Open"), item.Kind == DockKind.Launchpad ? () => _shell.OpenLaunchpad(Monitor) : () => Launch(item, item.Kind == DockKind.App && item.Windows.Count == 0));
         if (item.Kind == DockKind.Trash && _trashFull) yield return new(Loc.T("Çöp Sepetini Boşalt…", "Empty Trash…"), RecycleBin.Empty);
         if (item.Kind != DockKind.App || item.IsExplorer) yield break;
         yield return MenuEntry.Line;
@@ -451,6 +451,27 @@ internal sealed class DockWindow : Window
         {
             foreach (var window in item.Windows) Desktop.PostMessageW(window, Desktop.WM_CLOSE, 0, 0);
         });
+    }
+
+    private DockItem? Find(string key) => View.Items.FirstOrDefault(i => i.Kind == DockKind.App && !i.Leaving && (i.Pin?.Matches(key) ?? i.Key.Equals(key, StringComparison.OrdinalIgnoreCase)));
+
+    public bool IsPinned(string key) => Find(key)?.Pin is not null;
+
+    /// <summary>Uygulama ekranından Dock'a ekler veya kaldırır.</summary>
+    public void SetPin(DockPin pin, bool on)
+    {
+        if (on == IsPinned(pin.Key)) return;
+        var item = Find(pin.Key);
+        if (item is null)
+        {
+            item = new DockItem(DockKind.App, pin.Key, pin.Target, pin.Name);
+            View.Items.Add(item); // Yerine TogglePin koyar.
+            LoadIcon(item);
+        }
+
+        TogglePin(item);
+        Fit();
+        Place();
     }
 
     private void TogglePin(DockItem item)

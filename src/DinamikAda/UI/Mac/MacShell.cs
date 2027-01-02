@@ -27,7 +27,7 @@ internal sealed class MacShell : IDisposable
         _searchKey.Pressed += ToggleSearch;
         Popups.Changed += () =>
         {
-            if (Popups.IsOpen) MakeRoom(null);
+            if (Popups.IsOpen) MakeRoom(Popups.Owner as OverlayWindow); // Uygulama ekranının kendi menüsü onu kapatmaz.
         };
         Network.Changed += UpdateStatus;
         island.Power.Changed += UpdateStatus;
@@ -155,8 +155,10 @@ internal sealed class MacShell : IDisposable
     {
         if (monitor == _fullscreen && !force) return;
         _fullscreen = monitor;
-        foreach (var bar in _bars) bar.Visibility = bar.Monitor.Handle == monitor ? Visibility.Hidden : Visibility.Visible;
-        if (_dock is { } dock) dock.Visibility = dock.Monitor.Handle == monitor ? Visibility.Hidden : Visibility.Visible;
+        // Uygulama ekranı açıkken menü çubuğu kalkar, Dock ise üstünde kalır.
+        var launchpad = (_overlay as LaunchpadWindow)?.Monitor.Handle ?? 0;
+        foreach (var bar in _bars) bar.Visibility = bar.Monitor.Handle == monitor || bar.Monitor.Handle == launchpad ? Visibility.Hidden : Visibility.Visible;
+        if (_dock is { } dock) dock.Visibility = dock.Monitor.Handle == monitor && dock.Monitor.Handle != launchpad ? Visibility.Hidden : Visibility.Visible;
         if (monitor != 0) Popups.Close();
     }
 
@@ -195,19 +197,48 @@ internal sealed class MacShell : IDisposable
         Show(new SpotlightWindow(this, monitor, Backdrop.FromScreen(monitor)));
     }
 
+    public void OpenLaunchpad(MonitorInfo? on = null)
+    {
+        if (!Island.Settings.MacLaunchpad)
+        {
+            CloseOverlay();
+            Desktop.Send(0x5B);
+            return;
+        }
+
+        if (_overlay is LaunchpadWindow)
+        {
+            CloseOverlay();
+            return;
+        }
+
+        var monitors = Native.Monitors();
+        if ((on ?? monitors.FirstOrDefault(m => m.Handle == Native.CursorMonitor()) ?? monitors.FirstOrDefault()) is not { } monitor) return;
+        var dock = _dock is { } d && d.Monitor.Handle == monitor.Handle && !Island.Settings.DockAutoHide ? d.View.Thickness : 0;
+        Popups.Close();
+        Show(new LaunchpadWindow(this, monitor, Backdrop.FromWallpaper(monitor), dock));
+    }
+
     private void ApplySearchKey() => _searchKey.Set(Island.Settings.SearchKey switch { SearchKey.AltSpace => 1u, SearchKey.CtrlSpace => 2u, _ => 0u }, Island.Settings.SearchKey == SearchKey.Off ? 0u : 0x20u);
 
     // Yerleşim kuralı: ada, menüler ve büyük yüzeylerden aynı anda yalnızca biri açık durur.
 
     private void Show(OverlayWindow overlay)
     {
-        MakeRoom(overlay);
+        var previous = _overlay;
+        _overlay = null;
+        previous?.CloseNow();
+        MakeRoom(null);
         _overlay = overlay;
         overlay.Closed += (_, _) =>
         {
             if (_overlay == overlay) _overlay = null;
+            if (overlay is LaunchpadWindow) Fullscreen(_fullscreen, true);
         };
         overlay.Open();
+        if (overlay is not LaunchpadWindow) return;
+        Fullscreen(_fullscreen, true);
+        Stack();
     }
 
     private void MakeRoom(OverlayWindow? opening)

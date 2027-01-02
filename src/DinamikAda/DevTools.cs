@@ -52,7 +52,7 @@ internal static class DevTools
         }
         else if (args[0] == "--mac")
         {
-            Mac(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2]);
+            Mac(app, int.Parse(args[1], CultureInfo.InvariantCulture), args[2], args[3..]);
         }
         else if (args[0] == "--load")
         {
@@ -199,6 +199,7 @@ internal static class DevTools
             Save(folder, dark ? "search-dark" : "search-light", SearchShot("da", @"C:\Ornek\Dava dosyası.docx", @"C:\Ornek\Danışman listesi.xlsx"), SearchShot("(1.250,5 + 200) * %20"));
         }
 
+        Save(folder, "launchpad", LaunchpadShot(1440, 810, ""), LaunchpadShot(1024, 640, "ha"));
         MacStyle.ForceDark = null;
         for (var i = 0; i < 7; i++) SettingsShot(folder, i);
     }
@@ -306,7 +307,28 @@ internal static class DevTools
         return Bitmap(visual, 760, 560, ShotScale);
     }
 
-    private static void Mac(App app, int seconds, string folder)
+    private static BitmapSource LaunchpadShot(int width, int height, string query)
+    {
+        var controller = Demo();
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var icons = new[] { "notepad.exe", "calc.exe", "mspaint.exe", "cmd.exe", "taskmgr.exe", "charmap.exe", "perfmon.exe", "mstsc.exe" };
+        var names = new[] { "Ayarlar", "Dağıtım Haritası", "Fotoğraflar", "Hava Durumu", "Hesap Makinesi", "Microsoft Office Araçları", "Müzik", "Not Defteri", "Posta", "Takvim", "Terminal" };
+        controller.Mac.Apps.Inject(Enumerable.Range(0, 48).Select(i => new AppEntry(Path.Combine(system, icons[i % icons.Length]) + (i < icons.Length ? "" : "?" + i), names[i % names.Length], "")
+            { Icon = Path.Combine(system, icons[i % icons.Length]) }));
+        var monitor = new MonitorInfo(-1, 0, 0, width, height, true, 1);
+        var window = new LaunchpadWindow(controller.Mac, monitor, Backdrop.FromBrush(monitor, new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x6B), Color.FromRgb(0xB0, 0x4A, 0x9A), 35)), 76);
+        window.Type(query);
+        var root = (FrameworkElement)window.Content;
+        window.Content = null;
+        root.Resources = MacStyle.Resources(true);
+        (root.Width, root.Height) = (width, height);
+        for (var i = 0; i < 20; i++) Settle(root);
+        controller.Dispose();
+        return Bitmap(root, width, height, ShotScale);
+    }
+
+    /// <param name="only">Verilirse yalnızca adı bunlarla başlayan adımlar çalışır ki ekran gereksiz yere meşgul edilmesin.</param>
+    private static void Mac(App app, int seconds, string folder, string[] only)
     {
         Directory.CreateDirectory(folder);
         var controller = Demo(s =>
@@ -358,6 +380,32 @@ internal static class DevTools
         }));
         steps.Add(("dock-hidden", () => controller.Store.Update(s => s.DockAutoHide = false)));
         steps.Add(("dock-back", () => { }));
+        steps.Add(("launchpad-open", () => controller.Mac.OpenLaunchpad(dock.Monitor)));
+        steps.Add(("launchpad-wait", () => { }));
+        steps.Add(("launchpad-ready", () =>
+        {
+            if (controller.Mac.Overlay is not LaunchpadWindow pad) Log.Info("Uygulama ekranı açık değil (kullanıcı kapatmış olabilir)");
+            else
+            {
+                Log.Info($"Uygulama ekranı: {pad.Count} uygulama, {pad.PageCount} sayfa, odak {pad.IsActive}");
+                pad.OpenMenuAt(0);
+            }
+        }));
+        steps.Add(("launchpad-menu", () =>
+        {
+            if (controller.Mac.Popups.IsOpen && controller.Mac.Overlay is null) Log.Error("Menü uygulama ekranını kapattı");
+            controller.Mac.Popups.Close();
+            (controller.Mac.Overlay as LaunchpadWindow)?.Type("not");
+        }));
+        steps.Add(("launchpad-search", controller.Mac.OpenSearch));
+        steps.Add(("launchpad-to-search", () =>
+        {
+            Log.Info($"Uygulama ekranından aramaya: {controller.Mac.Overlay?.GetType().Name ?? "kapalı"}, odak {controller.Mac.Overlay?.IsActive}");
+            if (controller.Mac.Overlay is LaunchpadWindow) Log.Error("Arama açılınca uygulama ekranı kapanmadı");
+            controller.Mac.CloseSurfaces();
+        }));
+        steps.Add(("launchpad-closed", () => { if (controller.Mac.Bars.Any(b => b.Visibility != Visibility.Visible) && controller.FullscreenMonitor == 0) Log.Error("Menü çubuğu geri gelmedi"); }));
+        if (only.Length > 0) steps.RemoveAll(s => !only.Any(s.Name.StartsWith));
         // Kullanıcı araya girip menüyü kapattıysa tuş başka uygulamaya gitmesin.
         void Press(params ushort[] keys)
         {
@@ -369,7 +417,7 @@ internal static class DevTools
         timer.Tick += (_, _) => Safe.Run("macOS denemesi", () =>
         {
             timer.Interval = TimeSpan.FromMilliseconds(450);
-            if (step > 0) ScreenShot(steps[step - 1].Name.StartsWith("dock") ? dock.Monitor : controller.Mac.Bars[0].Monitor, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
+            if (step > 0) ScreenShot(steps[step - 1].Name.StartsWith("dock") || steps[step - 1].Name.StartsWith("launchpad") ? dock.Monitor : controller.Mac.Bars[0].Monitor, Path.Combine(folder, $"{step:00}-{steps[step - 1].Name}.png"));
             if (step < steps.Count)
             {
                 steps[step++].Run();

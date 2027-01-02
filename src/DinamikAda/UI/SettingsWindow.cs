@@ -440,6 +440,19 @@ public sealed class SettingsWindow : Window
             _c.Mac.SearchKeyTaken ? Loc.T("Bu kısayolu başka bir uygulama kullanıyor, diğerini seç.", "Another app uses this shortcut. Pick the other one.") : Loc.T("Her uygulamadan aramayı açar.", "Opens search from any app."),
             S.SearchKey, (s, v) => s.SearchKey = v, (SearchKey.Off, Loc.T("Kapalı", "Off")), (SearchKey.AltSpace, "Alt + " + Loc.T("Boşluk", "Space")), (SearchKey.CtrlSpace, "Ctrl + " + Loc.T("Boşluk", "Space")));
 
+        Header(Loc.T("Uygulama ekranı", "Launchpad"));
+        Toggle(Loc.T("Kendi uygulama ekranını kullan", "Use the built-in Launchpad"),
+            Loc.T("Dock'taki uygulamalar simgesi bütün uygulamaları tam ekranda sayfa sayfa gösterir. Kapalıyken Başlat menüsünü açar.",
+                "The apps icon in the Dock shows every app full screen, page by page. When off, it opens the Start menu."),
+            S.MacLaunchpad, (s, v) => s.MacLaunchpad = v);
+        if (S.LaunchpadHidden.Count > 0)
+            Row(Loc.T("Gizlenen uygulamalar", "Hidden apps"), Loc.T($"{S.LaunchpadHidden.Count} uygulama gizli.", $"{S.LaunchpadHidden.Count} hidden."),
+                Button(Loc.T("Hepsini göster", "Show all"), () =>
+                {
+                    Set(s => s.LaunchpadHidden = []);
+                    Build();
+                }));
+
         Header("Dock");
         Toggle(Loc.T("Dock'u göster", "Show the Dock"),
             Loc.T("Ana ekranın altında durur. İlk açılışta görev çubuğuna sabitlediğin uygulamaları alır; simgeleri sürükleyerek sıralayabilirsin.",

@@ -73,6 +73,10 @@ public sealed class Settings
     public bool MacSearch { get; set; } = true;
     public SearchKey SearchKey { get; set; } = SearchKey.Off;
 
+    /// <summary>Dock'taki uygulamalar simgesi uygulamanın kendi ekranını açar, kapalıyken Başlat menüsünü.</summary>
+    public bool MacLaunchpad { get; set; } = true;
+    public List<string> LaunchpadHidden { get; set; } = [];
+
     public bool MacDock { get; set; }
     public double DockSize { get; set; } = 52;
 
@@ -157,6 +161,7 @@ public sealed class Settings
         IdleWidth = Clamp(IdleWidth, 80, 260, 124);
         Roundness = Clamp(Roundness, 0.4, 1.6, 1);
         NotchExtra = Clamp(NotchExtra, 0, 100, 24);
+        LaunchpadHidden = [.. (LaunchpadHidden ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(500)];
         SearchKey = Valid(SearchKey, SearchKey.Off);
         MenuBarHeight = Clamp(MenuBarHeight, 28, 40, 32);
         DockSize = Clamp(DockSize, 32, 80, 52);

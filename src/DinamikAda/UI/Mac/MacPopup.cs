@@ -163,6 +163,7 @@ internal sealed class PopupHost : IDisposable
     /// <summary>Açık yüzeyi kimin açtığı. Menü çubuğu hangi başlığın vurgulanacağını buradan bilir.</summary>
     public object? Owner { get; private set; }
     public bool IsOpen => _popup is not null;
+    public DateTime ClosedAt { get; private set; }
 
     public event Action? Changed;
 
@@ -185,6 +186,7 @@ internal sealed class PopupHost : IDisposable
     {
         if (_popup is not { } popup) return;
         (_popup, Owner, _ownerHit, _screen) = (null, null, null, null);
+        ClosedAt = DateTime.UtcNow;
         Unhook();
         popup.Dismiss(true);
         Changed?.Invoke();

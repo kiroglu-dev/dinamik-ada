@@ -47,6 +47,8 @@ Windows 11 için dinamik ada. Ekranın üst ortasında durur; müzik, ses düzey
 - **Dock:** görev çubuğuna sabitlediğin uygulamalarla başlar. Büyütme, açık uygulama noktaları, sürükleyerek sıralama, sağ tık menüleri, İndirilenler ve Çöp Sepeti vardır. Ana ekranda durur.
 - **Denetim Merkezi:** menü çubuğundan açılır. Wi‑Fi ve Bluetooth, koyu görünüm, ekran yansıtma, parlaklık, ses ve çalan müzik. Odak ve Paylaşım, Windows'un kendi ayar sayfasını açar.
 - **Arama:** menü çubuğundaki büyüteçle veya ayarlardan seçeceğin kısayolla (Alt + Boşluk, Ctrl + Boşluk) açılır. Uygulamaları, dosyaları, Windows ayarlarını ve komutları bulur, hesap yapar, web'de arar. Dosyalar Windows'un arama dizininden gelir, `Ctrl + Enter` dosyanın klasörünü açar.
+- **Uygulama ekranı:** Dock'taki uygulamalar simgesiyle açılır. Bütün uygulamaları alfabetik sırayla, tam ekranda sayfa sayfa gösterir. Yazmaya başlayınca arar; tekerlek, sürükleme veya ok tuşlarıyla gezilir. Sağ tık menüsünden Dock'a eklenir veya gizlenir.
+- **Çakışma yok:** ada, menüler, arama ve uygulama ekranından aynı anda yalnızca biri açık durur. Ada büyüyünce altına girecek menü öğeleri çekilir, küçülünce geri gelir.
 - **Görev çubuğu:** Dock açıkken gizlenir. Dock kapanınca, uygulamadan çıkınca veya uygulama çökünce kendiliğinden geri gelir. Bildirim alanı simgelerine menü çubuğundaki oktan ulaşılır. Yine de geri gelmezse `DinamikAda.exe --restore-taskbar` komutu onu geri getirir.
 
 Windows uygulamalarının kendi menüleri dışarıdan okunamaz. Bu yüzden menülerde ortak komutlar (kopyala, kaydet, yazdır gibi) bulunur ve öndeki uygulamaya kısayol olarak gönderilir.

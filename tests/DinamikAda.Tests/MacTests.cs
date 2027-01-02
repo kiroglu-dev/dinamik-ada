@@ -251,6 +251,50 @@ public class MacTests
     [InlineData("Kılavuz", @"{x}\Foo\help.chm", false)]
     public void Catalog_hides_things_that_are_not_apps(string name, string id, bool expected) => Assert.Equal(expected, AppCatalog.IsUseful(name, id));
 
+    [Theory]
+    [InlineData(1180, 500)]
+    [InlineData(840, 430)]
+    [InlineData(300, 200)]
+    [InlineData(50, 20)]
+    public void Launch_grid_fits_the_screen(double width, double height)
+    {
+        var grid = LaunchGrid.Fit(width, height);
+        Assert.InRange(grid.Columns, 2, 7);
+        Assert.InRange(grid.Rows, 1, 5);
+        Assert.True(grid.Columns * grid.CellWidth <= width + 0.01 && grid.Rows * grid.CellHeight <= height + 0.01);
+        if (width >= 300) Assert.True(grid.Icon + 40 <= grid.CellHeight && grid.Icon <= grid.CellWidth);
+    }
+
+    [Fact]
+    public void Launch_grid_moves_between_pages()
+    {
+        var grid = new LaunchGrid(3, 2, 100, 100, 50); // Sayfada 6 öğe.
+        Assert.Equal(2, grid.Pages(8));
+        Assert.Equal(1, grid.Pages(0));
+        Assert.Equal(6, grid.Move(2, 1, 0, 8)); // Sağ kenardan sonraki sayfanın ilk satırına.
+        Assert.Equal(7, grid.Move(5, 1, 0, 8)); // Alt satır boş: son öğe.
+        Assert.Equal(2, grid.Move(6, -1, 0, 8));
+        Assert.Equal(7, grid.Move(7, 1, 0, 8));
+        Assert.Equal(0, grid.Move(0, -1, 0, 8));
+        Assert.Equal(4, grid.Move(1, 0, 1, 8));
+        Assert.Equal(4, grid.Move(4, 0, 1, 8));
+        Assert.Equal(3, grid.Move(2, 0, 1, 4)); // Yarım satırda son öğeye.
+        Assert.Equal(0, grid.Move(-1, 1, 0, 8));
+        Assert.Equal(-1, grid.Move(-1, 1, 0, 0));
+    }
+
+    [Fact]
+    public void Launch_grid_never_leaves_the_list()
+    {
+        for (var count = 1; count < 40; count++)
+        {
+            var grid = new LaunchGrid(4, 3, 100, 100, 50);
+            for (var i = 0; i < count; i++)
+                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    Assert.InRange(grid.Move(i, dx, dy, count), 0, count - 1);
+        }
+    }
+
     [Fact]
     public void Icon_measure_ignores_transparent_margins()
     {

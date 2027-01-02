@@ -11,6 +11,9 @@ public sealed record AppEntry(string Id, string Name, string Path)
 {
     public string Target => @"shell:AppsFolder\" + Id;
 
+    /// <summary>Simgesi okunacak yer.</summary>
+    public string Icon { get; init; } = @"shell:AppsFolder\" + Id;
+
     /// <summary>Açık pencerelerle eşleşen anahtar (<see cref="AppInfo.Key"/> ile aynı biçimde).</summary>
     public string Key => Path.Length > 0 ? Path : Id;
 }

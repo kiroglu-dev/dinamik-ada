@@ -45,7 +45,7 @@ internal sealed class SearchEngine(MacShell shell)
         foreach (var app in shell.Apps.Apps)
         {
             if (TextMatch.Score(query, app.Name) is not (> 0 and var score)) continue;
-            found.Add(new SearchResult(Loc.T("Uygulamalar", "Applications"), app.Name, "", app.Target, "", () => Shell.Open(app.Target)) { Score = score + 2, IsApp = true });
+            found.Add(new SearchResult(Loc.T("Uygulamalar", "Applications"), app.Name, "", app.Icon, "", () => Shell.Open(app.Target)) { Score = score + 2, IsApp = true });
         }
 
         foreach (var command in Commands())
@@ -107,6 +107,7 @@ internal sealed class SearchEngine(MacShell shell)
             Setting("Kullanıcılar", "Users", "hesap,parola,account", "\uE77B", "yourinfo"),
             Setting("Erişilebilirlik", "Accessibility", "büyüteç,ekran okuyucu,magnifier", "\uE776", "easeofaccess"),
             Setting("Hakkında", "About", "sistem,bilgisayar,ram,işlemci", "\uE946", "about"),
+            Action("Uygulama Ekranı", "Launchpad", "launchpad,uygulamalar,apps", "\uE71D", () => shell.OpenLaunchpad()),
             Action("Ekranı Kilitle", "Lock Screen", "kilit,lock", "\uE72E", () => Desktop.LockWorkStation()),
             Action("Uyku", "Sleep", "suspend,uyut", "\uE708", () => Desktop.SetSuspendState(false, false, false)),
             Action(MacStyle.IsDark ? "Açık Görünüme Geç" : "Koyu Görünüme Geç", MacStyle.IsDark ? "Switch to Light Mode" : "Switch to Dark Mode", "tema,theme,dark,light,koyu,açık", "\uE793", () =>

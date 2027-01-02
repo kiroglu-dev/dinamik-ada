@@ -38,6 +38,8 @@ Turn it on in **Settings > macOS look**. It is off by default.
 - **Dock:** starts with the apps pinned to your taskbar. It has magnification, running dots, drag to reorder, right-click menus, Downloads and Trash, and sits on the main display.
 - **Control Center:** opens from the menu bar. Wi‑Fi and Bluetooth, dark mode, screen mirroring, brightness, sound and now playing. Focus and Sharing open the matching Windows settings page.
 - **Search:** opens from the magnifier in the menu bar or with a shortcut you pick in settings (Alt + Space, Ctrl + Space). It finds apps, files, Windows settings and commands, does calculations and searches the web. Files come from the Windows search index, and `Ctrl + Enter` opens the file's folder.
+- **Launchpad:** opens from the apps icon in the Dock. It shows every app alphabetically, full screen and page by page. Start typing to search, and use the wheel, a drag or the arrow keys to move around. Right-click an app to add it to the Dock or hide it.
+- **No overlaps:** only one of the island, menus, search and Launchpad is open at a time. When the island grows, menu items that would end up under it step aside and return afterwards.
 - **Taskbar:** hidden while the Dock is on. It comes back when you turn the Dock off, quit the app, or if the app crashes. Use the arrow in the menu bar to reach the system tray. If it ever stays hidden, run `DinamikAda.exe --restore-taskbar`.
 
 The menus of Windows apps can't be read from outside, so the menus contain common commands (copy, save, print and so on) that are sent to the front app as shortcuts. For the frosted glass, a reduced picture of the screen is kept in memory only while a menu is open.
